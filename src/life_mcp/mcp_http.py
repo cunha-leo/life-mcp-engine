@@ -1,7 +1,7 @@
 """Internal-only Streamable HTTP MCP diagnostics.
 
-Deliberately unauthenticated and READ-ONLY. Never publish a public domain
-or host port until protocol-level authentication has been implemented.
+The application is read-only and does not authenticate requests itself.
+Any browser-facing proxy must enforce authorization on every path.
 """
 from __future__ import annotations
 
@@ -10,9 +10,47 @@ import os
 from . import __version__
 
 
+HOME_PAGE = """<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIFE MCP Engine</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101822;color:#edf2f7}
+body{margin:0;padding:clamp(1.25rem,6vw,4rem)}
+main{max-width:44rem;margin:0 auto;padding:clamp(1.25rem,5vw,3rem);background:#162230;border:1px solid #304154;border-radius:1rem}
+h1{margin:0;font-size:clamp(2rem,7vw,3.5rem);line-height:1.1}
+p{color:#b9c8d8;margin:.75rem 0}
+h2{margin:2rem 0 .5rem;font-size:1.15rem}
+dl{margin:0}dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;padding:.65rem 0;border-bottom:1px solid #304154}
+dd{margin:0;color:#b9c8d8}.ready{color:#9bddc8}
+</style>
+</head>
+<body>
+<main>
+<h1>LIFE MCP Engine</h1>
+<p lang="en">Context &amp; Continuity Infrastructure</p>
+<p><strong>Ambiente</strong> · Development / Foundation<br>
+<strong>Estado</strong> · Infraestrutura inicial operacional</p>
+<h2>Componentes</h2>
+<dl>
+<div><dt>MCP Server</dt><dd class="ready">Online</dd></div>
+<div><dt>PostgreSQL</dt><dd class="ready">Provisionado</dd></div>
+<div><dt>Context Engine</dt><dd>Em desenvolvimento</dd></div>
+<div><dt>Activity Ledger</dt><dd>Planejado</dd></div>
+<div><dt>Admin Console</dt><dd>Em desenvolvimento</dd></div>
+</dl>
+</main>
+</body>
+</html>
+"""
+
+
 def build_server():
     try:
         from mcp.server.fastmcp import FastMCP
+        from starlette.responses import HTMLResponse
     except ImportError as exc:
         raise RuntimeError('MCP SDK missing: install with pip install -e ".[mcp]"') from exc
 
@@ -20,6 +58,10 @@ def build_server():
     port = int(os.getenv("LIFE_HTTP_PORT", "8000"))
     mcp = FastMCP("LIFE MCP Engine — diagnostic M1", host=host, port=port,
                   stateless_http=True, json_response=True)
+
+    @mcp.custom_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    async def home(_request):
+        return HTMLResponse(HOME_PAGE, headers={"Cache-Control": "no-store"})
 
     @mcp.tool()
     def life_health() -> dict[str, str]:
