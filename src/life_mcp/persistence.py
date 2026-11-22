@@ -26,16 +26,29 @@ class DatabaseStatus:
 
 class LifeStore:
     def __init__(self, dsn: str | None = None) -> None:
-        self._dsn = dsn if dsn is not None else os.getenv("LIFE_DATABASE_URL", "")
+        self._dsn = dsn
+
+    def _connection_string(self) -> str:
+        if self._dsn is not None:
+            return self._dsn
+        secret_file = os.getenv("LIFE_DATABASE_URL_FILE", "")
+        if secret_file:
+            try:
+                with open(secret_file, encoding="utf-8") as handle:
+                    return handle.read().strip()
+            except OSError as exc:
+                raise PersistenceUnavailable("Database secret file unavailable") from exc
+        return os.getenv("LIFE_DATABASE_URL", "")
 
     def _connect(self):
-        if not self._dsn:
-            raise PersistenceUnavailable("LIFE_DATABASE_URL is not configured")
+        dsn = self._connection_string()
+        if not dsn:
+            raise PersistenceUnavailable("LIFE_DATABASE_URL or LIFE_DATABASE_URL_FILE is not configured")
         try:
             import psycopg
         except ImportError as exc:
             raise PersistenceUnavailable("Install the postgres optional dependency") from exc
-        return psycopg.connect(self._dsn, connect_timeout=5, options="-c search_path=life,public")
+        return psycopg.connect(dsn, connect_timeout=5, options="-c search_path=life,public")
 
     def status(self) -> DatabaseStatus:
         """Read-only internal diagnostic. Never return the connection string."""

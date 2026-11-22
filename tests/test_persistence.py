@@ -25,3 +25,16 @@ def test_record_activity_rejects_blank_keys_before_connection():
     with pytest.raises(ValueError, match="mandatory"):
         store.record_activity(project_id=None, operation_kind="ACTION", event_type="X",
                               request_key=" ", idempotency_key="event")
+def test_secret_file_takes_priority_over_environment(monkeypatch, tmp_path):
+    from life_mcp.persistence import LifeStore
+    secret = tmp_path / "dsn"
+    secret.write_text("postgresql://life_mcp_app:pass@db/life_mcp_db\n", encoding="utf-8")
+    monkeypatch.setenv("LIFE_DATABASE_URL", "wrong")
+    monkeypatch.setenv("LIFE_DATABASE_URL_FILE", str(secret))
+    assert LifeStore()._connection_string() == "postgresql://life_mcp_app:pass@db/life_mcp_db"
+
+def test_missing_secret_does_not_leak_path(monkeypatch):
+    from life_mcp.persistence import LifeStore, PersistenceUnavailable
+    monkeypatch.setenv("LIFE_DATABASE_URL_FILE", "/not/there/secret")
+    with pytest.raises(PersistenceUnavailable, match="secret file unavailable"):
+        LifeStore()._connection_string()
