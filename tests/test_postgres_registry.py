@@ -99,3 +99,18 @@ def test_known_branch_state_routes_resume():
     output = build_context_bundle(request,trusted,repo)
     assert output.action == 'RESUME'
     assert output.plan['checkpoint'] == 'checkpoint-ref'
+
+def test_single_authorized_project_is_resolved_without_user_hint():
+    db = Db(ROW_NO_STATE)
+    repo = PostgresCanonicalRepository(db)
+    access = TrustedAccess('actor1', frozenset({'LIFE-CORE-RECOVERY'}), 'codex')
+    project = repo.resolve_project(None, access)
+    assert project is not None and project[0].project_id == 'LIFE-CORE-RECOVERY'
+
+
+def test_multiple_authorized_projects_require_explicit_selection():
+    db = Db(ROW_NO_STATE)
+    repo = PostgresCanonicalRepository(db)
+    access = TrustedAccess('actor1', frozenset({'LIFE-CORE-RECOVERY','OTHER'}), 'claude')
+    assert repo.resolve_project(None, access) is None
+    assert db.connection.cursor_impl.statement is None
