@@ -1,0 +1,19 @@
+[Unit]
+Description=LIFE Word/Markdown source-scoped indexer
+After=docker.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/life-mcp-admin/src/life_mcp/workspace_document_worker.py
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/life-mcp-admin
+Environment=PYTHONPATH=/opt/life-mcp-admin/src
+Environment=RCLONE_CONFIG=/root/.config/rclone/rclone.conf
+Environment=LIFE_DOC_BATCH=15
+ExecStart=/usr/bin/python3 -m life_mcp.workspace_document_worker
+TimeoutStartSec=1200
+UMask=0077
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/root/life-mcp-backups /run/lock
