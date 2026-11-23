@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 
-PROTOCOL_VERSION = "1.6-PROPOSED"
+PROTOCOL_VERSION = "v1.6"
 BASE_STAGE_COUNT = 11
 
 
