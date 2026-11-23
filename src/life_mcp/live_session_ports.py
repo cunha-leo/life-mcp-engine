@@ -86,4 +86,3 @@ def build_full_entry_ports(*, connect, grant: WorkspaceGrant):
     history, recovery = build_live_entry_ports(connect=connect, grant=grant)
     return (history, recovery,
             BoundHandoffIndex(store=history.store,grant=grant))
-    )
