@@ -34,9 +34,12 @@ class PostgresCanonicalRepository:
     project key or UUID. Never derive it from the model or request payload.
     """
     def __init__(self, connect, source_provider: SourceProvider | None = None,
-                 *, branch_key: str = "main",\n                 trusted_source_grants: dict[str, tuple[str, ...]] | None = None) -> None:
+                 *, branch_key: str = "main",
+                 trusted_source_grants: dict[str, tuple[str, ...]] | None = None) -> None:
         self._connect = connect
-        self._provider = source_provider or NoSources()\n        # Only a protected operator-configured mapping may grant document reads.\n        self._trusted_source_grants = trusted_source_grants or {}
+        self._provider = source_provider or NoSources()
+        # Only a protected operator-configured mapping may grant document reads.
+        self._trusted_source_grants = trusted_source_grants or {}
         if not branch_key.strip():
             raise ValueError("branch_key cannot be empty")
         self._branch_key = branch_key
