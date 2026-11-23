@@ -90,6 +90,7 @@ class LifeStore:
         request_key: str,
         idempotency_key: str,
         actor_id: UUID | None = None,
+        policy_version: str | None = None,
         correlation_id: UUID | None = None,
         payload: dict | None = None,
     ) -> UUID:
@@ -103,28 +104,43 @@ class LifeStore:
             raise ValueError("operation_kind and event_type are mandatory")
         if not request_key.strip() or not idempotency_key.strip():
             raise ValueError("idempotency keys are mandatory")
+        if not actor_id or not policy_version:
+            raise ValueError("Verified actor and policy version are mandatory")
         from psycopg.types.json import Jsonb
         corr = correlation_id or uuid4()
         with self._connect() as connection:
             with connection.transaction():
                 with connection.cursor() as cur:
                     cur.execute(
+                        "SELECT current_policy_version FROM life.projects WHERE project_id=%s",
+                        (project_id,),
+                    )
+                    project = cur.fetchone()
+                    if project is None or project[0] != policy_version:
+                        raise ValueError("Unknown project or stale policy version")
+                    cur.execute("SELECT 1 FROM life.actors WHERE actor_id=%s", (actor_id,))
+                    if cur.fetchone() is None:
+                        raise ValueError("Unknown actor")
+                    cur.execute(
                         "INSERT INTO life.operations"
                         " (correlation_id, project_id, initiator_actor_id, "
-                        " operation_kind, status, request_key)"
-                        " VALUES (%s,%s,%s,%s,'RECORDED',%s)"
+                        " operation_kind, status, request_key, policy_version)"
+                        " VALUES (%s,%s,%s,%s,'RECORDED',%s,%s)"
                         " ON CONFLICT (request_key) DO NOTHING"
                         " RETURNING operation_id, correlation_id",
-                        (corr, project_id, actor_id, operation_kind, request_key),
+                        (corr, project_id, actor_id, operation_kind, request_key, policy_version),
                     )
                     op = cur.fetchone()
                     if op is None:
                         cur.execute(
-                            "SELECT operation_id, correlation_id, project_id, operation_kind "
+                            "SELECT operation_id, correlation_id, project_id, operation_kind, "
+                            "initiator_actor_id, policy_version "
                             "FROM life.operations WHERE request_key=%s", (request_key,)
                         )
                         existing = cur.fetchone()
-                        if existing is None or existing[2] != project_id or existing[3] != operation_kind:
+                        if (existing is None or existing[2] != project_id
+                                or existing[3] != operation_kind
+                                or existing[4] != actor_id or existing[5] != policy_version):
                             raise ValueError("request_key collision with a different operation")
                         op_id, corr = existing[:2]
                     else:
@@ -140,10 +156,12 @@ class LifeStore:
                     )
                     if cur.fetchone() is None:
                         cur.execute(
-                            "SELECT operation_id, event_type FROM life.activity_events"
-                            " WHERE idempotency_key=%s", (idempotency_key,)
+                            "SELECT operation_id, event_type, actor_id, payload "
+                            "FROM life.activity_events WHERE idempotency_key=%s",
+                            (idempotency_key,)
                         )
                         ev = cur.fetchone()
-                        if ev is None or ev[0] != op_id or ev[1] != event_type:
+                        if (ev is None or ev[0] != op_id or ev[1] != event_type
+                                or ev[2] != actor_id or ev[3] != (payload or {})):
                             raise ValueError("event idempotency_key collision")
             return op_id

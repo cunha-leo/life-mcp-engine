@@ -33,5 +33,11 @@ class PermissionGuard:
             return
         if auth.operation is Operation.READ_STATUS:
             return
-        # IMPORTANT: this is the M1 phase. No write or bootstrap operation is enabled.
-        raise AccessDenied("Operation unavailable in M1 regardless of requested approval")
+        if auth.operation is Operation.RECORD_ACTIVITY:
+            if auth.resource_ref:
+                raise AccessDenied("Activity registration requires project scope, not document scope")
+            if not auth.approved:
+                raise AccessDenied("Explicit approval required to record an activity")
+            return
+        # Document writes, checkpoints, and Start-Full remain disabled.
+        raise AccessDenied("Operation unavailable in this phase regardless of requested approval")

@@ -37,6 +37,7 @@ class Operation(str, Enum):
     WRITE_DOCUMENT = "write_document"
     START_FULL = "start_full"
     RECORD_CHECKPOINT = "record_checkpoint"
+    RECORD_ACTIVITY = "record_activity"
 
 
 @dataclass(frozen=True, slots=True)
