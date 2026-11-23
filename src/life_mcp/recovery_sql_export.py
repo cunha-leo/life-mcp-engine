@@ -26,12 +26,40 @@ def stable_uuid(value: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "life:recovery:" + value))
 
 
+def verified_manifest(archive: Path, version: str) -> tuple[dict, str]:
+    if version not in {"R10", "R11"}:
+        raise ValueError("Unsupported Recovery version")
+    name = f"MANIFESTO-INTEGRIDADE-{version}.json"
+    with zipfile.ZipFile(archive) as z:
+        try:
+            raw = z.read(name)
+        except KeyError as exc:
+            raise ValueError(f"{version} manifest missing") from exc
+        manifest = json.loads(raw)
+        members = [i.filename for i in z.infolist() if not i.is_dir()]
+        records = manifest.get("files", [])
+        declared = {record["path"]: record for record in records}
+        if (
+            manifest.get("version") != version
+            or len(members) != len(set(members))
+            or len(records) != len(declared)
+            or declared.keys() != set(members) - {name}
+        ):
+            raise ValueError("Recovery manifest inventory mismatch")
+        for path, record in declared.items():
+            data = z.read(path)
+            if len(data) != record["bytes"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
+                raise ValueError("Recovery manifest member checksum mismatch")
+    return manifest, hashlib.sha256(raw).hexdigest()
+
+
 def prepare_import(
     archive: Path,
     output: Path,
     *,
     archive_uri: str,
     policy_uri: str,
+    version: str = "R10",
 ) -> dict:
     """Write SQL but never connect or execute. Admin operator applies separately."""
     if not archive_uri.startswith("https://") or not policy_uri.startswith("https://"):
@@ -46,12 +74,13 @@ def prepare_import(
     zip_artifact = stable_uuid("artifact:" + key + ":__archive__")
     zip_revision = stable_uuid("revision:" + key + ":__archive__")
     package_id = stable_uuid("recovery:" + key)
-    with zipfile.ZipFile(archive) as z:
-        try:
-            manifest_data = z.read("MANIFESTO-INTEGRIDADE-R10.json")
-        except KeyError as exc:
-            raise ValueError("R10 manifest missing") from exc
-    manifest_sha = hashlib.sha256(manifest_data).hexdigest()
+    manifest, manifest_sha = verified_manifest(archive, version)
+    predecessor = "NULL"
+    if version == "R11":
+        prior = manifest.get("predecessor_sha256", "")
+        if len(prior) != 64 or any(c not in "0123456789abcdef" for c in prior):
+            raise ValueError("Invalid R11 predecessor hash")
+        predecessor = sql_literal(stable_uuid("recovery:" + prior))
     q = sql_literal
     rows: list[str] = [
         r"\set ON_ERROR_STOP on",
@@ -89,13 +118,13 @@ def prepare_import(
         ") ON CONFLICT DO NOTHING;",
         "INSERT INTO life.artifact_revisions(artifact_revision_id,artifact_id,revision_ref,"
         "sha256,size_bytes,capture_run_id,storage_ref,extraction_status) VALUES (" +
-        ",".join([q(zip_revision), q(zip_artifact), q("R10"), q(key),
+        ",".join([q(zip_revision), q(zip_artifact), q(version), q(key),
                   str(archive.stat().st_size), q(run), q(archive_uri), q("CATALOGED")]) +
         ") ON CONFLICT DO NOTHING;",
         "INSERT INTO life.recovery_packages(recovery_id,recovery_key,project_id,"
-        "artifact_revision_id,manifest_sha256,status) VALUES (" +
-        ",".join(map(q, [package_id, "R10:" + key, project,
-                         zip_revision, manifest_sha, "CATALOGED"])) +
+        "artifact_revision_id,manifest_sha256,status,predecessor_id) VALUES (" +
+        ",".join([*map(q, [package_id, version + ":" + key, project,
+                         zip_revision, manifest_sha, "CATALOGED"]), predecessor]) +
         ") ON CONFLICT DO NOTHING;",
     ]
     documents: dict[str, str] = {}
@@ -115,9 +144,12 @@ def prepare_import(
         rows.append(
             "INSERT INTO life.artifact_revisions(artifact_revision_id,artifact_id,"
             "revision_ref,sha256,capture_run_id,storage_ref,extraction_status) VALUES (" +
-            ",".join(map(q, [revision, artifact, "R10", doc_hash, run,
+            ",".join(map(q, [revision, artifact, version, doc_hash, run,
                              "zip:" + archive.name + "!/" + path, "SEGMENTED"])) +
             ") ON CONFLICT DO NOTHING;")
+    revision_checks = [(zip_revision, key)]
+    for path, doc_hash in sorted(documents.items()):
+        revision_checks.append((stable_uuid("revision:" + key + ":" + path), doc_hash))
     checks = []
     for segment in catalog["segments"]:
         path = segment["source_path"]
@@ -134,10 +166,24 @@ def prepare_import(
     # Hash-level check prevents silently accepting a conflicting idempotent replay.
     rows.extend([
         "DO $$ BEGIN IF EXISTS (SELECT 1 FROM (VALUES " +
+        ",".join("(" + q(rid) + "::uuid," + q(digest) + ")" for rid, digest in revision_checks) +
+        ") AS expected(id,digest) LEFT JOIN life.artifact_revisions r "
+        "ON r.artifact_revision_id=expected.id WHERE r.artifact_revision_id IS NULL OR "
+        "r.sha256<>expected.digest OR r.revision_ref IS DISTINCT FROM " + q(version) +
+        " OR r.capture_run_id IS DISTINCT FROM " + q(run) + "::uuid) THEN "
+        "RAISE EXCEPTION 'Recovery revision identity/hash mismatch'; END IF; END $$;",
+        "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM life.recovery_packages WHERE recovery_id=" +
+        q(package_id) + "::uuid AND recovery_key=" + q(version + ":" + key) +
+        " AND manifest_sha256=" + q(manifest_sha) + " AND artifact_revision_id=" +
+        q(zip_revision) + "::uuid AND project_id=" + q(project) +
+        "::uuid AND predecessor_id IS NOT DISTINCT FROM " + predecessor +
+        "::uuid) THEN RAISE EXCEPTION 'Recovery package identity/hash mismatch'; END IF; END $$;",
+        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM (VALUES " +
         ",".join(checks) +
         ") AS expected(id,digest) LEFT JOIN life.artifact_segments s "
         "ON s.segment_id=expected.id WHERE s.segment_id IS NULL OR "
-        "s.segment_sha256<>expected.digest) THEN "
+        "s.segment_sha256<>expected.digest OR "
+        "encode(sha256(convert_to(s.content, 'UTF8')), 'hex')<>expected.digest) THEN "
         "RAISE EXCEPTION 'Segment identity/hash mismatch'; END IF; END $$;",
         "DO $$ BEGIN IF (SELECT count(*) FROM life.artifact_segments s "
         "JOIN life.artifact_revisions r USING (artifact_revision_id) "
@@ -165,10 +211,11 @@ def main() -> None:
     p.add_argument("output", type=Path)
     p.add_argument("--archive-uri", required=True)
     p.add_argument("--policy-uri", required=True)
+    p.add_argument("--version", choices=("R10", "R11"), default="R10")
     args = p.parse_args()
     print(json.dumps(prepare_import(args.archive, args.output,
                                     archive_uri=args.archive_uri,
-                                    policy_uri=args.policy_uri)))
+                                    policy_uri=args.policy_uri, version=args.version)))
 
 
 if __name__ == "__main__":
