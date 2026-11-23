@@ -79,6 +79,13 @@ def enter_life_session(
                 "version": candidate.get("version"),
                 "digest": candidate.get("digest"),
             }], next="READ_RECOVERY_HANDOFF_WITH_SCOPE")
+        elif candidate and candidate.get("ref") and candidate.get("status") == "CATALOGED":
+            # A catalogue record alone never constitutes a verified ZIP/read.
+            result["latest_recovery_hint"] = {
+                "ref": candidate["ref"], "version": candidate.get("version"),
+                "digest": candidate.get("digest"), "status": "CATALOGED"
+            }
+            result["next"] = "VERIFY_RECOVERY_MANIFEST_THEN_READ"
         else:
             result["next"] = "RESOLVE_RECOVERY_MANIFEST"
         return result
