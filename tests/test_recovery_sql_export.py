@@ -92,6 +92,7 @@ def test_r15_entries_manifest_autodetect_and_predecessor(tmp_path):
     assert report["version"] == "R15"
     assert stable_uuid("recovery:" + previous) in sql
     assert "Recovery predecessor not ingested" in sql
+    assert "DO $life_recovery_check$ BEGIN" in sql
     assert prepare_import(archive, target, **kwargs) == report
     manifest["entries"][0]["sha256"] = "0" * 64
     with zipfile.ZipFile(archive, "w") as z:
