@@ -57,8 +57,38 @@ def build_server():
 
     host = os.getenv("LIFE_HTTP_HOST", "127.0.0.1")
     port = int(os.getenv("LIFE_HTTP_PORT", "8000"))
-    mcp = FastMCP("LIFE MCP Engine — diagnostic M1", host=host, port=port,
-                  stateless_http=True, json_response=True)
+    oauth_vars = ("LIFE_OAUTH_ISSUER", "LIFE_OAUTH_JWKS_URI",
+                  "LIFE_OAUTH_RESOURCE", "LIFE_OAUTH_ALLOWED_CLIENTS")
+    configured = [bool(os.getenv(key)) for key in oauth_vars]
+    if any(configured) and not all(configured):
+        raise RuntimeError("Incomplete OAuth resource-server configuration")
+    oauth_enabled = all(configured)
+    options = {}
+    if oauth_enabled:
+        from .mcp_oauth import OAuthResourceConfig, JWTAccessVerifier
+        from mcp.server.auth.settings import AuthSettings
+        from pydantic import AnyHttpUrl
+        config = OAuthResourceConfig(
+            issuer=os.environ["LIFE_OAUTH_ISSUER"],
+            jwks_uri=os.environ["LIFE_OAUTH_JWKS_URI"],
+            audience=os.environ["LIFE_OAUTH_RESOURCE"],
+            required_scopes=frozenset({"openid"}),
+            allowed_clients=frozenset(os.environ["LIFE_OAUTH_ALLOWED_CLIENTS"].split()),
+        )
+        if not config.allowed_clients:
+            raise RuntimeError("OAuth allowed client list is empty")
+        options = {
+            "token_verifier": JWTAccessVerifier(config),
+            "auth": AuthSettings(
+                issuer_url=AnyHttpUrl(config.issuer),
+                resource_server_url=AnyHttpUrl(config.audience),
+                required_scopes=sorted(config.required_scopes),
+                validate_token_resource=True,
+            ),
+        }
+    mcp = FastMCP("LIFE MCP Engine — Context Gateway M4.1",
+                  host=host,port=port,stateless_http=True,json_response=True,
+                  **options)
 
     @mcp.custom_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     async def home(_request):
@@ -90,6 +120,38 @@ def build_server():
     def life_readiness() -> dict:
         """Truthful public readiness: private continuity requires OAuth."""
         return readiness()
+
+    if oauth_enabled:
+        from mcp.server.auth.middleware.auth_context import get_access_token
+        from .oauth_context_tools import (
+            provisioned_workspaces, workspace_context, start_full_progress
+        )
+
+        @mcp.tool()
+        def life_login() -> dict:
+            """Register this verified OAuth login for owner approval, without exposing any private documents."""
+            return provisioned_workspaces(get_access_token())
+
+        @mcp.tool()
+        def life_areas() -> dict:
+            """List only LIFE workspaces independently granted to this verified OAuth identity."""
+            return provisioned_workspaces(get_access_token())
+
+        @mcp.tool()
+        def life_continue(workspace_key: str, query: str = "",
+                          limit: int = 5) -> dict:
+            """Read the latest REAL handoff, activities and verified document matches in one authorized LIFE workspace."""
+            return workspace_context(get_access_token(),
+                                     workspace_key=workspace_key,
+                                     query=query, limit=limit)
+
+        @mcp.tool()
+        def life_start_full_state(workspace_key: str,
+                                  execution_id: str) -> dict:
+            """Read the verified E1–E12 progress of this specific authorized execution, never another IA's newest folder."""
+            return start_full_progress(
+                get_access_token(),workspace_key=workspace_key,
+                execution_id=execution_id)
 
     return mcp
 
