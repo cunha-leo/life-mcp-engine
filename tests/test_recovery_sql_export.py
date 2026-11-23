@@ -1,4 +1,5 @@
-from pathlib import Path
+import hashlib
+import json
 import zipfile
 import pytest
 from life_mcp.recovery_sql_export import prepare_import,sql_literal,stable_uuid
@@ -13,8 +14,13 @@ def test_sql_literal_safe():
 def test_import_generator_is_offline_and_idempotent(tmp_path):
     archive=tmp_path/"LIFE-R10.zip"
     with zipfile.ZipFile(archive,"w") as z:
-        z.writestr("MANIFESTO-INTEGRIDADE-R10.json",'{"version":"R10"}')
-        z.writestr("docs/a.md","# Summary\ntext\n## SQL\nSELECT 1;\n")
+        data = b"# Summary\ntext\n## SQL\nSELECT 1;\n"
+        z.writestr("docs/a.md", data)
+        z.writestr("MANIFESTO-INTEGRIDADE-R10.json", json.dumps({
+            "version": "R10",
+            "files": [{"path": "docs/a.md", "bytes": len(data),
+                       "sha256": hashlib.sha256(data).hexdigest()}],
+        }))
     output=tmp_path/"generated.sql"
     kwargs={"archive_uri":"https://drive.google.com/file/d/123/view",
             "policy_uri":"https://docs.google.com/document/d/abc/edit"}
@@ -39,3 +45,30 @@ def test_missing_manifest_rejected(tmp_path):
         prepare_import(archive,tmp_path/"out.sql",
                        archive_uri="https://drive.google.com/file/d/123/view",
                        policy_uri="https://docs.google.com/document/d/abc/edit")
+
+
+def test_r11_manifest_and_predecessor(tmp_path):
+    archive = tmp_path / "LIFE-R11.zip"
+    data = b"# R11\ntext"
+    previous = "a" * 64
+    manifest = {"version": "R11", "predecessor_sha256": previous, "files": [
+        {"path": "a.md", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    ]}
+    kwargs = {"archive_uri": "https://drive.google.com/file/d/123/view",
+              "policy_uri": "https://docs.google.com/document/d/abc/edit", "version": "R11"}
+    out = tmp_path / "out.sql"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.md", data)
+        z.writestr("MANIFESTO-INTEGRIDADE-R11.json", json.dumps(manifest))
+    prepare_import(archive, out, **kwargs)
+    sql = out.read_text()
+    assert "R11:" in sql
+    revisions = [line for line in sql.splitlines() if line.startswith("INSERT INTO life.artifact_revisions")]
+    assert len(revisions) == 3
+    assert all(",'R11'," in line for line in revisions)
+    assert stable_uuid("recovery:" + previous) in out.read_text()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.md", data + b"!")
+        z.writestr("MANIFESTO-INTEGRIDADE-R11.json", json.dumps(manifest))
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        prepare_import(archive, out, **kwargs)
