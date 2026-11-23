@@ -111,15 +111,24 @@ def build_server():
     @mcp.tool()
     def life_health() -> dict[str, str]:
         """M1 diagnostic identity. This is not a production readiness check."""
-        return {"status": "M1_DIAGNOSTIC_ONLY", "version": __version__,
-                "persistence": "NOT_IMPLEMENTED", "start_full": "DISABLED"}
+        return {"status": "M4.1_OAUTH_GATEWAY" if oauth_enabled
+                else "M1_DIAGNOSTIC_ONLY", "version": __version__,
+                "persistence": "SCOPED_POSTGRES_READ_CONFIGURED" if oauth_enabled
+                else "NOT_IMPLEMENTED",
+                "start_full": "V1.6_PROTOCOL_NO_EXECUTOR" if oauth_enabled
+                else "DISABLED"}
 
     @mcp.tool()
     def life_capabilities() -> dict[str, object]:
         """Truthful implemented capabilities; no document reads or writes."""
         return {"diagnostic_tools": ["life_health", "life_capabilities"],
-                "project_context": False, "bootstrap": False,
-                "document_writes": False, "activity_ledger_persistence": False}
+                "authenticated_context_tools": ["life_login","life_areas",
+                    "life_continue","life_start_full_state"] if oauth_enabled else [],
+                "project_context": oauth_enabled,
+                "bootstrap": False,
+                "document_writes": False,
+                "activity_ledger_persistence": oauth_enabled,
+                "private_access_requires_explicit_grant": True}
     @mcp.tool()
     def life_launchpad(message: str = "", selected_action: str = "") -> dict:
         """Entry panel and phrase routing; no private chat or state access."""
@@ -133,7 +142,11 @@ def build_server():
     @mcp.tool()
     def life_readiness() -> dict:
         """Truthful public readiness: private continuity requires OAuth."""
-        return readiness()
+        state=readiness()
+        if oauth_enabled:
+            state["private_workspace_memory"]="AVAILABLE_WITH_OAUTH_GRANTS"
+            state["oauth_resource"]="https://lifemcp.upexflow.com/mcp"
+        return state
 
     if oauth_enabled:
         from mcp.server.auth.middleware.auth_context import get_access_token
@@ -166,6 +179,27 @@ def build_server():
             return start_full_progress(
                 get_access_token(),workspace_key=workspace_key,
                 execution_id=execution_id)
+
+    if oauth_enabled:
+        # mcp SDK appends "/" to a bare issuer URL via AnyHttpUrl.
+        # RFC 9207 requires exact issuer equality; replace ONLY the public
+        # metadata route while leaving the bearer-authenticated /mcp
+        # handler and its middleware untouched. Fail closed on SDK changes.
+        from starlette.routing import Route
+        original_streamable_http_app = mcp.streamable_http_app
+
+        def exact_issuer_http_app():
+            app = original_streamable_http_app()
+            path = "/.well-known/oauth-protected-resource/mcp"
+            for index, route in enumerate(app.routes):
+                if isinstance(route, Route) and route.path == path:
+                    app.routes[index] = Route(
+                        path, endpoint=canonical_protected_resource,
+                        methods=["GET", "HEAD"])
+                    return app
+            raise RuntimeError("OAuth resource metadata route missing")
+
+        mcp.streamable_http_app = exact_issuer_http_app
 
     return mcp
 
