@@ -26,6 +26,7 @@ def test_import_generator_is_offline_and_idempotent(tmp_path):
             "policy_uri":"https://docs.google.com/document/d/abc/edit"}
     outcome=prepare_import(archive,output,**kwargs)
     first=output.read_text(encoding="utf-8")
+    assert b"# Summary\ntext" in output.read_bytes()
     assert outcome["status"]=="PREPARED_ADMIN_IMPORT_SQL_NOT_EXECUTED"
     assert outcome["segments"] >= 3
     assert "BEGIN;" in first and "COMMIT;" in first
@@ -72,3 +73,46 @@ def test_r11_manifest_and_predecessor(tmp_path):
         z.writestr("MANIFESTO-INTEGRIDADE-R11.json", json.dumps(manifest))
     with pytest.raises(ValueError, match="checksum mismatch"):
         prepare_import(archive, out, **kwargs)
+
+
+def test_r15_entries_manifest_autodetect_and_predecessor(tmp_path):
+    archive = tmp_path / "recovery.zip"
+    document = b"# New R15\nAn example.\n"
+    previous = "b" * 64
+    manifest = {"version": "R15", "predecessor": "R14", "predecessor_sha256": previous,
+                "entries": [{"path": "docs/new.md", "bytes": len(document),
+                             "sha256": hashlib.sha256(document).hexdigest(), "origin": "R15"}]}
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("docs/new.md", document)
+        z.writestr("MANIFESTO-INTEGRIDADE-R15.json", json.dumps(manifest))
+    target = tmp_path / "r15.sql"
+    kwargs = {"archive_uri": "https://drive.google.com/file/d/123/view",
+              "policy_uri": "https://docs.google.com/document/d/abc/edit"}
+    report = prepare_import(archive, target, **kwargs)
+    sql = target.read_text(encoding="utf-8")
+    assert report["version"] == "R15"
+    assert stable_uuid("recovery:" + previous) in sql
+    assert "Recovery predecessor not ingested" in sql
+    assert "DO $life_recovery_check$ BEGIN" in sql
+    assert prepare_import(archive, target, **kwargs) == report
+    manifest["entries"][0]["sha256"] = "0" * 64
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("docs/new.md", document)
+        z.writestr("MANIFESTO-INTEGRIDADE-R15.json", json.dumps(manifest))
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        prepare_import(archive, target, **kwargs)
+
+
+def test_future_version_is_not_rejected_by_allowlist(tmp_path):
+    archive = tmp_path / "future.zip"
+    content = b"# future\ntext"
+    manifest = {"version": "R20", "predecessor_sha256": "c" * 64,
+                "entries": [{"path": "a.md", "bytes": len(content),
+                             "sha256": hashlib.sha256(content).hexdigest()}]}
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.md", content)
+        z.writestr("MANIFESTO-INTEGRIDADE-R20.json", json.dumps(manifest))
+    outcome = prepare_import(archive, tmp_path / "r20.sql",
+                             archive_uri="https://drive.google.com/file/d/123/view",
+                             policy_uri="https://docs.google.com/document/d/abc/edit")
+    assert outcome["version"] == "R20"
