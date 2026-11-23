@@ -24,6 +24,20 @@ class BoundActivityHistory:
         )
 
 
+@dataclass(frozen=True)
+class BoundHandoffIndex:
+    store: PostgresWorkspaceContinuity
+    grant: WorkspaceGrant
+
+    def latest_for_workspace(self, *, actor_id: str,
+                             workspace_key: str) -> dict | None:
+        if actor_id != self.grant.actor_id:
+            raise PermissionError("Actor mismatch")
+        return self.store.latest_handoff(
+            workspace_key=workspace_key, grant=self.grant
+        )
+
+
 class PostgresRecoveryReference:
     """Latest catalogued R is a discovery hint, never 'verified' content."""
 
@@ -64,4 +78,12 @@ def build_live_entry_ports(*, connect, grant: WorkspaceGrant):
     return (
         BoundActivityHistory(store=store, grant=grant),
         PostgresRecoveryReference(connect=connect,grant=grant),
+    )
+    
+
+def build_full_entry_ports(*, connect, grant: WorkspaceGrant):
+    """Trusted 3-port bundle, retaining the historical 2-port interface."""
+    history, recovery = build_live_entry_ports(connect=connect, grant=grant)
+    return (history, recovery,
+            BoundHandoffIndex(store=history.store,grant=grant))
     )
