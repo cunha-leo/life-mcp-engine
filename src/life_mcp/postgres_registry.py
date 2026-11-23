@@ -46,7 +46,12 @@ class PostgresCanonicalRepository:
 
     def resolve_project(self, project_id: str | None,
                         access: TrustedAccess) -> tuple[ProjectProfile, ProjectState] | None:
-        if not project_id or project_id not in access.authorized_projects:
+        if project_id is None:
+            # Automatic discovery is safe only for one independently granted project.
+            if len(access.authorized_projects) != 1:
+                return None
+            project_id = next(iter(access.authorized_projects))
+        if project_id not in access.authorized_projects:
             return None
         with self._connect() as connection:
             with connection.cursor() as cur:
