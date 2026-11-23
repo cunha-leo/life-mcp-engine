@@ -130,7 +130,7 @@ def parse_entry(*, message: str = "", selected: EntryAction | None = None,
     elif re.search(r"\b(ultimo|mais recente|novo)\s+(pacote\s+)?(recovery|r\d*)\b",s) or re.search(r"\b(ler|leia|abra|busque)\s+(o\s+)?(r\d+)\b",s):
         action=EntryAction.LAST_RECOVERY
         source="natural_language"
-    elif re.search(r"\b(onde paramos|onde a gente parou|o que fizemos por ultimo|ultimas atividades|ultima conversa|ultimo momento)\b",s):
+    elif re.search(r"\b(onde paramos|onde a gente parou|o que fizemos por ultimo|ultimas atividades|ultimas coisas|ultima conversa|ultimo momento|retorno das ultimas|resumo do que (fizemos|foi feito)|o que fizemos antes)\b",s):
         action=EntryAction.LAST_ACTIVITY
         source="natural_language"
     elif re.search(r"\b(retomar|continuar|continuemos|de onde paramos)\b",s):

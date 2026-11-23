@@ -20,7 +20,8 @@ def test_each_session_presents_choices_without_restarting_context():
 
 
 @pytest.mark.parametrize("message,expected", [
-    ("Traz as últimas coisas que a gente fez",EntryAction.FREE_MESSAGE),
+    ("Traz as últimas coisas que a gente fez",EntryAction.LAST_ACTIVITY),
+    ("Traz o retorno das últimas coisas",EntryAction.LAST_ACTIVITY),
     ("Onde paramos?",EntryAction.LAST_ACTIVITY),
     ("Traz o resumo da última conversa",EntryAction.LAST_ACTIVITY),
     ("Vamos continuar a partir dele",EntryAction.RESUME),
