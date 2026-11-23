@@ -292,3 +292,46 @@ class PostgresWorkspaceContinuity:
                 return {"checkpoint_id":checkpoint_id,"version":version,
                         "digest":digest,"idempotent":False}
 
+
+    def create_knowledge_link(self, *, grant: WorkspaceGrant,
+                              from_workspace: str, to_workspace: str,
+                              execution_id: str, source_ref: str,
+                              relation_kind: str, epistemic_state: str,
+                              evidence_refs: tuple[str, ...],
+                              idempotency_key: str) -> str:
+        grant.require(from_workspace,write=True)
+        grant.require(to_workspace,write=True)
+        if relation_kind not in {
+                "references","inspired_by","supports","contradicts","derived_from"}:
+            raise ValueError("Invalid knowledge relationship")
+        if epistemic_state not in {
+                "source","hypothesis","approved","implemented","verified"}:
+            raise ValueError("Invalid epistemic state")
+        if (not execution_id or not source_ref or not evidence_refs
+                or len(idempotency_key)<8):
+            raise ValueError("Knowledge link provenance missing")
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO life.workspace_knowledge_links "
+                    "(from_workspace_key,to_workspace_key,source_ref,relation_kind,"
+                    "epistemic_state,evidence_refs,idempotency_key) "
+                    "VALUES(%s,%s,%s,%s,%s,%s::jsonb,%s) "
+                    "ON CONFLICT(idempotency_key) DO NOTHING RETURNING link_id::text",
+                    (from_workspace,to_workspace,source_ref,relation_kind,
+                     epistemic_state,json.dumps(evidence_refs),idempotency_key))
+                result=cur.fetchone()
+                if result:
+                    return result[0]
+                cur.execute(
+                    "SELECT link_id::text,from_workspace_key,to_workspace_key,"
+                    "source_ref,relation_kind,epistemic_state,evidence_refs "
+                    "FROM life.workspace_knowledge_links WHERE idempotency_key=%s",
+                    (idempotency_key,))
+                old=cur.fetchone()
+                if not old or tuple(old[1:])!=(
+                        from_workspace,to_workspace,source_ref,relation_kind,
+                        epistemic_state,list(evidence_refs)):
+                    raise ValueError("Knowledge link idempotency collision")
+                return old[0]
+

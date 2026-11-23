@@ -171,3 +171,35 @@ def test_bound_ports_require_trusted_grants():
     with pytest.raises(PermissionError):
         build_live_entry_ports(connect=connect,grant=WorkspaceGrant(
             "actor","chatgpt",frozenset()))
+
+def test_knowledge_link_requires_both_workspace_grants_and_provenance():
+    link_grant = WorkspaceGrant(
+        "actor-verified","chatgpt",
+        frozenset({"core.registry","knowledge.exploration.automation"}),True)
+    connect,cur=factory([("f1d0b8b6-5a21-4d97-a579-44ee785056c9",)])
+    store=PostgresWorkspaceContinuity(connect)
+    with pytest.raises(PermissionError):
+        store.create_knowledge_link(
+            grant=grant(True),from_workspace="core.registry",
+            to_workspace="knowledge.exploration.automation",
+            execution_id="test",source_ref="drive:abc",
+            relation_kind="references",epistemic_state="hypothesis",
+            evidence_refs=("drive:abc",),idempotency_key="link-key-001")
+    ref=store.create_knowledge_link(
+        grant=link_grant,from_workspace="core.registry",
+        to_workspace="knowledge.exploration.automation",
+        execution_id="test",source_ref="drive:abc",
+        relation_kind="references",epistemic_state="hypothesis",
+        evidence_refs=("drive:abc",),idempotency_key="link-key-001")
+    assert UUID(ref)
+
+
+def test_verified_event_requires_source_readback():
+    connect,cur=factory([("b7d6c380-1c92-4161-a8ec-77799d527452",)])
+    store=PostgresWorkspaceContinuity(connect)
+    with pytest.raises(PermissionError,match="readback"):
+        store.append_activity(workspace_key="core.registry",grant=grant(True),
+                              execution_id="x",category="note",epistemic_state="verified",
+                              summary="Unproven",evidence_refs=("drive:abc",),
+                              idempotency_key="request-9999")
+
