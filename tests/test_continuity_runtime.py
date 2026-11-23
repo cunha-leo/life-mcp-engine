@@ -47,3 +47,12 @@ def test_project_denied():
 def test_bad_limit():
     with pytest.raises(ValueError):
         build_plan(Request('r','a','adapter','chat',limit=21),verified_actor='a',allowed_projects=frozenset())
+
+def test_blocked_discloses_no_sources_or_next_operations():
+    result=plan(ProjectStatus.BLOCKED)
+    assert result['sources']==[] and result['next']==[]
+    assert result['checkpoint'] is None
+
+def test_unknown_discloses_no_context():
+    result=plan(ProjectStatus.UNKNOWN)
+    assert result['sources']==[] and result['checkpoint'] is None
