@@ -71,6 +71,16 @@ def build_plan(request: Request, *, verified_actor: str,
         action = 'RESUME_START_FULL_FROM_VERIFIED_STAGE'
     else:
         action = 'RESUME'
+    # A blocked or unknown state cannot leak source references or propose work.
+    if action in ('BLOCKED', 'RESOLVE_PROJECT'):
+        return {
+            'contract': 'life.continuity.plan.v1', 'request_id': request.request_id,
+            'project_id': profile.project_id, 'status': status.value, 'action': action,
+            'checkpoint': None, 'context_matrix': None, 'sources': [],
+            'source_fingerprint': None, 'verified': False,
+            'next': [] if action == 'BLOCKED' else ['verify_project_state_with_registry'],
+            'warning': 'Blocked project' if action == 'BLOCKED' else 'UNKNOWN is not NEW',
+        }
     guard = PermissionGuard()
     eligible = []
     for source in sources:
