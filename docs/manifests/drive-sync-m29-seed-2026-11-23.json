@@ -1,0 +1,82 @@
+{
+  "schema": "life.drive.sync.manifest.v1",
+  "scope": "verified-top-level-sources-2026-11-23",
+  "roots": [
+    {
+      "workspace_key": "knowledge.courses.languages.english.unb",
+      "root": "G:\\Meu Drive\\LIFE\\03-Knowledge\\Courses\\Languages\\English\\1-Unb",
+      "folder_id": "1R2TNbq9hTwHMSUHr3TQDUexzCqpqH4h9",
+      "files": [
+        [
+          "UNB_esqueleto_completo.txt",
+          "1J-rLz99X8TU28U5hocM6muP5A5QCpQug",
+          "study_document"
+        ],
+        [
+          "UNB_esqueleto_pastas.txt",
+          "1dcdEEFZrirB0Hnvnhft1Avw3ax-Mm1Wh",
+          "study_document"
+        ],
+        [
+          "Manifesto_Framework_Leonardo_Oficial.docx",
+          "1PjLkxnIspgWiGn4aMndcYU5K4wJG_W6Y",
+          "study_document"
+        ],
+        [
+          "04 - Mapeamento da Metodologia - CANVAS_MEMORIA_PROJETO_UNB.md",
+          "1pBuYIfSygg6mWFnjkCtT8hcUnEOrm6B0",
+          "study_document"
+        ]
+      ]
+    },
+    {
+      "workspace_key": "knowledge.exploration.automation.automatiklabs",
+      "root": "G:\\Meu Drive\\LIFE\\03-Knowledge\\Exploration\\Automation\\02-AutomatikLabs-Rafael Melgaço",
+      "folder_id": "1MoBu2f5jpVbbh2ZDtFXBHRQrkY3e4Fa1",
+      "files": [
+        [
+          "Automatik_11_Retorno_Suporte_TomikOS_Catalogo_2026-11-19.docx",
+          "1ksHsEUh5uQ1fFuV31sqw0nSvVuSFxTrH",
+          "document"
+        ],
+        [
+          "Automatik_00_INDICE_v5_2026-11-19.md",
+          "1PTwlaUaMpLmK_9cVGNvMwpD3DgRCnLxu",
+          "index"
+        ],
+        [
+          "Automatik_12_Respostas_Carine_TomikOS_v3_2026-11-19.docx",
+          "1aHmQwp5bI_tTa-tfBjlkv6e_fWp4R5F6",
+          "document"
+        ]
+      ]
+    },
+    {
+      "workspace_key": "ventures.upexflow.hub",
+      "root": "G:\\Meu Drive\\LIFE\\04-Ventures\\UpexFlow\\Hub",
+      "folder_id": "1haLIP8exbeFXMOlYsPK4sFI2hazwiWsn",
+      "files": [
+        [
+          "LEIA-PRIMEIRO.md",
+          "1YgmKY8yuWzsk0w_caQYANT-JOSMlqCeV",
+          "start"
+        ],
+        [
+          "MAPA-ESTRUTURA-HUB.html",
+          "1ifqv4hYghdgR2767YxB9hXGmZ1fw7t9R",
+          "map"
+        ],
+        [
+          "MAPA-ESTRUTURA-HUB.md",
+          "1YhuhG_uHr9zmrdVDg4DU0Gws3PtSH2C6",
+          "map"
+        ],
+        [
+          "00-REGRA-DOCS-UPEXFLOW.md",
+          "1erog3d5QlA4XKc3VOZ-rZCsXnrjfT4Y_",
+          "contract"
+        ]
+      ]
+    }
+  ]
+}
