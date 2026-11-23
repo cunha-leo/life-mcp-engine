@@ -25,6 +25,7 @@ DECLARE
  v_known boolean; v_parent_valid boolean; v_removed boolean;
  v_applied integer := 0; v_unavailable integer := 0;
  v_skipped integer := 0; v_rescan boolean := false;
+ v_pass integer; v_progress integer; v_retry_id text; v_retry_file jsonb; v_retry_parent text;
  v_observed integer; v_discovered integer; v_changed integer;
 BEGIN
  IF p_expected_cursor IS NULL OR length(p_expected_cursor)<1
@@ -120,6 +121,48 @@ BEGIN
        v_skipped:=v_skipped+1;
     END IF;
  END LOOP;
+ -- Drive may return a child before its newly created parent in one page.
+ -- Reconsider unrecognized entries after known folders have been ingested.
+ FOR v_pass IN 1..20 LOOP
+   v_progress:=0;
+   FOR v_event IN SELECT value FROM jsonb_array_elements(v_changes) LOOP
+     IF coalesce((v_event->>'removed')::boolean,false) THEN CONTINUE; END IF;
+     v_retry_id:=v_event->>'fileId';
+     v_retry_file:=v_event->'file';
+     IF v_retry_file IS NULL OR jsonb_typeof(v_retry_file)<>'object' THEN CONTINUE; END IF;
+     IF EXISTS(SELECT 1 FROM life.drive_sync_nodes n
+               WHERE n.connection_key=v_key AND n.drive_file_id=v_retry_id) THEN
+       CONTINUE;
+     END IF;
+     v_retry_parent:=v_retry_file->'parents'->>0;
+     IF EXISTS (SELECT 1 FROM life.drive_sync_nodes n WHERE n.connection_key=v_key
+                AND n.drive_file_id=v_retry_parent
+                AND n.mime_type='application/vnd.google-apps.folder'
+                AND n.availability='ACTIVE') THEN
+       SELECT observed_count,discovered_count,changed_count
+         INTO v_observed,v_discovered,v_changed
+       FROM life.observe_drive_children_scoped(v_retry_parent,jsonb_build_array(v_retry_file));
+       v_applied:=v_applied+v_observed;
+       v_skipped:=greatest(v_skipped-1,0);
+       v_progress:=v_progress+1;
+     END IF;
+   END LOOP;
+   EXIT WHEN v_progress=0;
+ END LOOP;
+ IF EXISTS (
+   SELECT 1 FROM jsonb_array_elements(v_changes) AS e(item)
+   WHERE e.item->'file'->'parents'->>0 IN (
+       SELECT x.item->>'fileId'
+       FROM jsonb_array_elements(v_changes) AS x(item)
+   )
+     AND NOT EXISTS (
+       SELECT 1 FROM life.drive_sync_nodes n
+       WHERE n.connection_key=v_key AND n.drive_file_id=e.item->>'fileId'
+     )
+ ) THEN
+   -- A same-page ancestry ambiguity must be revisited by a full scan.
+   v_rescan:=true;
+ END IF;
  UPDATE life.drive_sync_connections c SET cursor_token=v_next,
    status=CASE WHEN v_rescan THEN 'NEEDS_RESCAN' ELSE c.status END,
    last_poll_at=now(),updated_at=now()

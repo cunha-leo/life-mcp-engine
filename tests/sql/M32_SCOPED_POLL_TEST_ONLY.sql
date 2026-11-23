@@ -42,6 +42,24 @@ BEGIN
  SELECT count(*) INTO v_cnt FROM life.drive_sync_nodes
   WHERE drive_file_id='LIFE_TEST_OUTSIDE_20261123';
  IF v_cnt<>0 THEN RAISE EXCEPTION 'Outside-scope item persisted'; END IF;
+ -- Changes may be delivered with a new child before its new folder.
+ SELECT applied_count,skipped_outside_scope INTO v_applied,v_outside
+ FROM life.apply_drive_change_page_scoped(v_tok||'-test-2',jsonb_build_object(
+  'newStartPageToken',v_tok||'-test-3',
+  'changes',jsonb_build_array(
+   jsonb_build_object('fileId','LIFE_TEST_NESTED_CHILD_20261123',
+     'file',jsonb_build_object('id','LIFE_TEST_NESTED_CHILD_20261123',
+       'name','child.md','mimeType','text/markdown',
+       'parents',jsonb_build_array('LIFE_TEST_NESTED_FOLDER_20261123'),
+       'version','1','modifiedTime','2026-11-23T19:40:00Z','trashed',false)),
+   jsonb_build_object('fileId','LIFE_TEST_NESTED_FOLDER_20261123',
+     'file',jsonb_build_object('id','LIFE_TEST_NESTED_FOLDER_20261123',
+       'name','Folder','mimeType','application/vnd.google-apps.folder',
+       'parents',jsonb_build_array(v_root),
+       'version','1','modifiedTime','2026-11-23T19:40:00Z','trashed',false)))));
+ IF v_applied<>2 OR v_outside<>0 THEN
+   RAISE EXCEPTION 'Reordered same-page ancestry was lost';
+ END IF;
  -- The same page cannot be replayed with stale cursor.
  BEGIN
   PERFORM * FROM life.apply_drive_change_page_scoped(v_tok,jsonb_build_object(
