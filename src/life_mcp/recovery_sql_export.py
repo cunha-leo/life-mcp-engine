@@ -24,12 +24,15 @@ def sql_literal(value: object) -> str:
 
 
 def stable_uuid(value: str) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, "life:recovery:" + def discover_version(archive: Path) -> str:
-    """Discover highest top-level numbered manifest without a version allowlist."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "life:recovery:" + value))
+
+
+def discover_version(archive: Path) -> str:
+    """Discover the highest top-level numbered Recovery manifest without an allowlist."""
     with zipfile.ZipFile(archive) as z:
         versions = []
         for name in z.namelist():
-            match = re.fullmatch(r"MANIFESTO-INTEGRIDADE-(R[0-9]+(?:\\.[0-9]+)?)\\.json", name)
+            match = re.fullmatch(r"MANIFESTO-INTEGRIDADE-(R[0-9]+(?:\.[0-9]+)?)\.json", name)
             if match:
                 versions.append(match.group(1))
     if not versions:
@@ -38,7 +41,7 @@ def stable_uuid(value: str) -> str:
 
 
 def verified_manifest(archive: Path, version: str) -> tuple[dict, str]:
-    if not re.fullmatch(r"R[0-9]+(?:\\.[0-9]+)?", version):
+    if not re.fullmatch(r"R[0-9]+(?:\.[0-9]+)?", version):
         raise ValueError("Invalid Recovery version")
     name = f"MANIFESTO-INTEGRIDADE-{version}.json"
     with zipfile.ZipFile(archive) as z:
@@ -82,8 +85,6 @@ def predecessor_sha(manifest: dict, version: str) -> str | None:
     if prior and (not isinstance(prior, str) or not re.fullmatch(r"[0-9a-f]{64}", prior)):
         raise ValueError("Invalid Recovery predecessor hash")
     return prior
-xdigest()
-
 
 def prepare_import(
     archive: Path,
