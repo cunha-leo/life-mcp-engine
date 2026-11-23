@@ -232,7 +232,7 @@ def prepare_import(
         "COMMIT;",
     ])
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    output.write_bytes(("\n".join(rows) + "\n").encode("utf-8"))
     return {
         "status": "PREPARED_ADMIN_IMPORT_SQL_NOT_EXECUTED",
         "archive_sha256": key, "documents": len(documents),
