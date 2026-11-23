@@ -1,4 +1,4 @@
-﻿-- LIFE M2.9 — Artifact catalog and workspace routing: DRAFT, REVIEW BEFORE DEPLOY
+﻿-- LIFE M2.9 — Artifact catalog and workspace routing: APPLIED AND VERIFIED IN PRODUCTION ON 2026-11-23
 -- Never modify vendor n8n. Apply only with admin DB migration procedure,
 -- preflight backup/rollback and verified schema; no automatic execution.
 BEGIN;
@@ -38,13 +38,15 @@ CREATE TABLE IF NOT EXISTS life.workspace_artifact_index (
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_life_workspace_artifacts
- ON life.workspace_artifact_index(workspace_key, artifact_kind), lesson_ref, created_at DESC);
+ ON life.workspace_artifact_index(workspace_key, artifact_kind, lesson_ref, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_life_workspace_artifacts_search
  ON life.workspace_artifact_index USING gin(to_tsvector('simple', title || ' ' || coalesce(subject,'')));
 -- Existing life_mcp_app ROLE gets no new grants by this draft.
 -- Writes must use a dedicated scoped service role with database-level
 -- authorization, project membership and CAS, NOT raw user-supplied IDs.
--- No migration marker until operator applies and verifies.
+-- Confirm applied source hash and register in life.schema_migrations separately.
 COMMIT;
+
+
 
 
