@@ -33,7 +33,7 @@ CHOICES: tuple[tuple[EntryAction, str, str], ...] = (
     (EntryAction.LAST_RECOVERY, "Último Recovery", "Localizar o pacote R mais recente e seu handoff"),
     (EntryAction.AREA_CONTEXT, "Uma área", "Recuperar contexto de um workspace específico"),
     (EntryAction.RESUME, "Continuar", "Retomar o último estado verificado sem Start-Full repetido"),
-    (EntryAction.START_FULL, "Start-Full", "E1-E11 somente quando aplicável e autorizado"),
+    (EntryAction.START_FULL, "Start-Full", "E1–E12 somente quando aplicável e autorizado"),
     (EntryAction.SELECTIVE, "Contexto seletivo", "Buscar apenas fontes relevantes à tarefa"),
     (EntryAction.BRANCH, "Novo caminho", "Propor bifurcação sem destruir o contexto anterior"),
     (EntryAction.RECONCILE, "Reconciliar", "Verificar divergências, documentos e checkpoints"),
@@ -124,7 +124,7 @@ def parse_entry(*, message: str = "", selected: EntryAction | None = None,
     elif not s:
         action=EntryAction.AUTO
         source="session_default"
-    elif re.search(r"\b(start[ -]?full|startful|e1\s*[-–]\s*e11)\b",s):
+    elif re.search(r"\b(start[ -]?full|startful|e1\s*[-–]\s*e1[12])\b",s):
         action=EntryAction.START_FULL
         source="natural_language"
     elif re.search(r"\b(ultimo|mais recente|novo)\s+(pacote\s+)?(recovery|r\d*)\b",s) or re.search(r"\b(ler|leia|abra|busque)\s+(o\s+)?(r\d+)\b",s):

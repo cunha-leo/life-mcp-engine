@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 
 from . import __version__
+from .mcp_surface import launchpad, protocol, readiness
 
 
 HOME_PAGE = """<!doctype html>
@@ -75,6 +76,21 @@ def build_server():
         return {"diagnostic_tools": ["life_health", "life_capabilities"],
                 "project_context": False, "bootstrap": False,
                 "document_writes": False, "activity_ledger_persistence": False}
+    @mcp.tool()
+    def life_launchpad(message: str = "", selected_action: str = "") -> dict:
+        """Entry panel and phrase routing; no private chat or state access."""
+        return launchpad(message=message, selected_action=selected_action or None)
+
+    @mcp.tool()
+    def life_start_full_protocol() -> dict:
+        """Read the canonical E1–E12 structure without executing it."""
+        return protocol()
+
+    @mcp.tool()
+    def life_readiness() -> dict:
+        """Truthful public readiness: private continuity requires OAuth."""
+        return readiness()
+
     return mcp
 
 
