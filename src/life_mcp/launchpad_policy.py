@@ -30,10 +30,15 @@ class LaunchpadContext:
     policy_approved: bool
     checkpoint_verified: bool
     bootstrap_stage: int | None = None
+    start_full_protocol: str = "v1.5"
 
 
 def launchpad_action(context: LaunchpadContext) -> BootstrapAction:
-    """Select an action, never execute E1-E11 or persist mutable state."""
+    """Choose a safe action; never run stages or persist mutable state."""
+    limits = {"v1.5": 11, "v1.6": 12}
+    if context.start_full_protocol not in limits:
+        raise ValueError("Unknown Start-Full protocol version")
+    max_stage = limits[context.start_full_protocol]
     if context.status is ProjectStatus.BLOCKED:
         return BootstrapAction.BLOCK
     if not context.project_registered or context.status is ProjectStatus.UNKNOWN:
@@ -43,7 +48,7 @@ def launchpad_action(context: LaunchpadContext) -> BootstrapAction:
             return BootstrapAction.RESOLVE
         return BootstrapAction.INITIALIZE if context.policy_approved else BootstrapAction.REQUIRE_POLICY
     if context.bootstrap_stage is not None:
-        if not 1 <= context.bootstrap_stage <= 11:
+        if not 1 <= context.bootstrap_stage <= max_stage:
             raise ValueError("Invalid Start-Full stage")
         return BootstrapAction.RESUME_PARTIAL
     if context.status in (ProjectStatus.FAILED, ProjectStatus.STALE) or not context.checkpoint_verified:
