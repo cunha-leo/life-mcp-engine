@@ -90,6 +90,20 @@ def build_server():
                   host=host,port=port,stateless_http=True,json_response=True,
                   **options)
 
+    if oauth_enabled:
+        # MCP's default Pydantic URL serialization may append '/' to the
+        # issuer root. ChatGPT requires exact OAuth issuer equality (RFC9207).
+        from starlette.responses import JSONResponse
+
+        @mcp.custom_route("/.well-known/oauth-protected-resource/mcp",
+                          methods=["GET", "HEAD"],include_in_schema=False)
+        async def canonical_protected_resource(_request):
+            return JSONResponse({
+                "resource":config.audience,
+                "authorization_servers":[config.issuer],
+                "scopes_supported":sorted(config.required_scopes),
+            },headers={"Cache-Control":"no-store"})
+
     @mcp.custom_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     async def home(_request):
         return HTMLResponse(HOME_PAGE, headers={"Cache-Control": "no-store"})
