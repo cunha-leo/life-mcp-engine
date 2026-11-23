@@ -89,7 +89,7 @@ def test_last_activity_requires_project_and_filters_scope():
 
 def test_start_full_is_not_executed_from_launchpad():
     result = enter(request(project="core.registry", message="Start-Full"))
-    assert result["next"]=="VALIDATE_NEWNESS_POLICY_AND_E1_E11_PROGRESS"
+    assert result["next"]=="VALIDATE_NEWNESS_POLICY_AND_E1_E12_PROGRESS"
     assert result["start_full_executed"] is False
     assert result["write_performed"] is False
 
@@ -103,3 +103,51 @@ def test_untrusted_scope_and_identity_are_rejected():
             request=request(message="Onde paramos?"),
             access=TrustedAccess("another-actor",frozenset({"core.registry"}),"chatgpt"),
             capabilities=host(), repository=NoRepository())
+
+
+class Handoffs:
+    def latest_for_workspace(self, *, actor_id, workspace_key):
+        assert actor_id == "actor-verified"
+        return {
+            "workspace_key": workspace_key,
+            "ref": "life:handoff:abc",
+            "version": 1,
+            "digest": "a"*64,
+            "summary": "M3.3 installed, adapter still pending",
+            "next_action": "Validate authenticated adapter",
+            "external_status": "DB_ONLY",
+        }
+
+
+def test_resume_finds_scoped_db_handoff_without_claiming_external_readback():
+    outcome=enter(request(project="core.registry",message="Vamos retomar"),
+                  handoffs=Handoffs())
+    assert outcome["mode"] == "RESUME"
+    assert outcome["handoff"]["summary"].startswith("M3.3")
+    assert outcome["evidence_status"] == "DB_ONLY"
+    assert outcome["next"] == "PRESENT_DB_HANDOFF_WITH_VERIFICATION_WARNING"
+    assert not outcome["write_performed"] and not outcome["start_full_executed"]
+
+
+def test_resume_is_not_allowed_to_read_another_workspace():
+    with pytest.raises(PermissionError):
+        enter(request(project="ventures.upexflow",message="Retomar"),handoffs=Handoffs())
+
+
+def test_resume_invalid_checkpoint_status_fails_closed():
+    class Tampered:
+        def latest_for_workspace(self,*,actor_id,workspace_key):
+            return {"workspace_key":workspace_key,"ref":"life:abc",
+                    "external_status":"INVENTED"}
+    with pytest.raises(ValueError,match="Invalid handoff"):
+        enter(request(project="core.registry",message="Continuar"),handoffs=Tampered())
+
+
+def test_external_verified_handoff_is_distinct_from_db_only():
+    class Verified(Handoffs):
+        def latest_for_workspace(self,*,actor_id,workspace_key):
+            value=super().latest_for_workspace(actor_id=actor_id,workspace_key=workspace_key)
+            return {**value,"external_status":"EXTERNAL_VERIFIED"}
+    result=enter(request(project="core.registry",selected=EntryAction.RESUME),handoffs=Verified())
+    assert result["evidence_status"]=="EXTERNAL_VERIFIED"
+    assert result["next"]=="PRESENT_VERIFIED_HANDOFF"
