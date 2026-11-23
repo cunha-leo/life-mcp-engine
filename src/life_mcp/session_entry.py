@@ -20,6 +20,11 @@ class SessionHistory(Protocol):
                         limit: int) -> list[dict]: ...
 
 
+class HandoffIndex(Protocol):
+    def latest_for_workspace(self, *, actor_id: str,
+                             workspace_key: str) -> dict | None: ...
+
+
 class RecoveryIndex(Protocol):
     def newest_verified(self, *, actor_id: str) -> dict | None: ...
 
@@ -44,6 +49,7 @@ def enter_life_session(
     repository: CanonicalRepository,
     history: SessionHistory | None = None,
     recovery: RecoveryIndex | None = None,
+    handoffs: HandoffIndex | None = None,
     verified_summary: str | None = None,
 ) -> dict:
     """Return provenance-aware navigation; never assert unavailable histories."""
@@ -121,12 +127,40 @@ def enter_life_session(
 
     # START_FULL isn't executed by entering the UI or issuing an unverified text command.
     if intent.action is EntryAction.START_FULL:
-        result["next"] = "VALIDATE_NEWNESS_POLICY_AND_E1_E11_PROGRESS"
+        result["next"] = "VALIDATE_NEWNESS_POLICY_AND_E1_E12_PROGRESS"
         return result
 
     if intent.action in (EntryAction.RECONCILE,):
         result["next"] = "RECONCILE_PROJECT_STATE"
         return result
+
+    # A per-workspace handoff can restore continuity even when the old
+    # project-level state table has no branch yet. DB_ONLY is explicitly
+    # weaker than an externally read-back-verified checkpoint.
+    if intent.action in (EntryAction.RESUME, EntryAction.AUTO) and project_id and handoffs:
+        checkpoint = handoffs.latest_for_workspace(
+            actor_id=access.actor_id, workspace_key=project_id
+        )
+        if checkpoint and checkpoint.get("workspace_key") == project_id and checkpoint.get("ref"):
+            status = checkpoint.get("external_status")
+            if status not in ("DB_ONLY", "EXTERNAL_VERIFIED"):
+                raise ValueError("Invalid handoff verification status")
+            result.update(
+                handoff={
+                    "ref": checkpoint["ref"],
+                    "version": checkpoint.get("version"),
+                    "digest": checkpoint.get("digest"),
+                    "summary": checkpoint.get("summary"),
+                    "next_action": checkpoint.get("next_action"),
+                    "external_status": status,
+                },
+                evidence_status="EXTERNAL_VERIFIED" if status=="EXTERNAL_VERIFIED"
+                                else "DB_ONLY",
+                next="PRESENT_VERIFIED_HANDOFF" if status=="EXTERNAL_VERIFIED"
+                     else "PRESENT_DB_HANDOFF_WITH_VERIFICATION_WARNING",
+                continuity_action="RESUME_CONTEXT",
+            )
+            return result
 
     if intent.action is EntryAction.FREE_MESSAGE and not project_id:
         result["next"] = "HANDLE_FREE_MESSAGE_NO_FORCED_FORM"

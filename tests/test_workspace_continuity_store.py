@@ -203,3 +203,16 @@ def test_verified_event_requires_source_readback():
                               summary="Unproven",evidence_refs=("drive:abc",),
                               idempotency_key="request-9999")
 
+
+
+def test_handoff_retrieval_marks_external_status_correctly():
+    connect, _=factory([(
+        "e7d06175-0d6d-40e5-bbaa-5067e3b0672f",1,
+        "Checkpoint", "Continue", "f"*64, ["event:1"],
+        datetime(2026,11,23,tzinfo=timezone.utc), "DB_ONLY"
+    )])
+    handoff=PostgresWorkspaceContinuity(connect).latest_handoff(
+        workspace_key="core.registry",grant=grant())
+    assert handoff["external_status"]=="DB_ONLY"
+    assert handoff["digest"]=="f"*64
+    assert handoff["next_action"]=="Continue"

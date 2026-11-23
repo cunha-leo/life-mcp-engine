@@ -69,7 +69,7 @@ class PostgresWorkspaceContinuity:
                 cur.execute("SET TRANSACTION READ ONLY")
                 cur.execute(
                     "SELECT checkpoint_id::text,version,summary,next_action,"
-                    "checkpoint_digest,event_ids,recorded_at "
+                    "checkpoint_digest,event_ids,recorded_at,external_status "
                     "FROM life.workspace_context_handoffs WHERE workspace_key=%s "
                     "ORDER BY version DESC LIMIT 1",(workspace_key,))
                 row=cur.fetchone()
@@ -78,7 +78,8 @@ class PostgresWorkspaceContinuity:
         return {"workspace_key":workspace_key,"ref":"life:handoff:"+row[0],
                 "version":row[1],"summary":row[2],"next_action":row[3],
                 "digest":row[4].strip(),"event_ids":row[5],
-                "recorded_at":row[6].isoformat()}
+                "recorded_at":row[6].isoformat(),
+                "external_status":row[7]}
 
     def start_full_progress(self, *, execution_id: str, workspace_key: str,
                             grant: WorkspaceGrant) -> dict | None:
