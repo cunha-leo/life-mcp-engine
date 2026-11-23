@@ -26,6 +26,7 @@ def test_import_generator_is_offline_and_idempotent(tmp_path):
             "policy_uri":"https://docs.google.com/document/d/abc/edit"}
     outcome=prepare_import(archive,output,**kwargs)
     first=output.read_text(encoding="utf-8")
+    assert b"# Summary\ntext\n" in output.read_bytes()
     assert outcome["status"]=="PREPARED_ADMIN_IMPORT_SQL_NOT_EXECUTED"
     assert outcome["segments"] >= 3
     assert "BEGIN;" in first and "COMMIT;" in first
