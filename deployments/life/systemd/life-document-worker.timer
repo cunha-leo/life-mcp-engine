@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic LIFE Word and Markdown indexing
+
+[Timer]
+OnCalendar=*-*-* *:00,30:00
+RandomizedDelaySec=4m
+Persistent=true
+Unit=life-document-worker.service
+
+[Install]
+WantedBy=timers.target
