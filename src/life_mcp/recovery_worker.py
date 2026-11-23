@@ -26,6 +26,13 @@ MAX_ZIP_BYTES = 200 * 1024 * 1024
 MAX_UNPACKED_BYTES = 1024 * 1024 * 1024
 
 
+def database_name() -> str:
+    name=os.environ.get("LIFE_RECOVERY_DATABASE","life_mcp_db")
+    if not re.fullmatch(r"life_mcp_[a-z0-9_]{2,60}",name):
+        raise ValueError("Invalid LIFE database name")
+    return name
+
+
 class PendingRelease(Exception):
     """A Drive candidate is not yet an authorized, complete release."""
 
@@ -53,7 +60,7 @@ def validate_release(manifest: dict, *, filename: str, sha256: str,
     record = matches[0]
     if record.get("sha256") != sha256 or record.get("bytes") != size:
         raise UnsafeRelease("Canonical manifest hash/size mismatch")
-    if record.get("status") not in {"COPIED_VERIFIED", "VERIFIED"}:
+    if record.get("status") not in {"COPIED_VERIFIED", "COPIED_VERIFIED_LOCAL", "VERIFIED"}:
         raise PendingRelease("Candidate not yet released by Recovery maintainer")
     latest = manifest.get("latest_version")
     if not isinstance(latest, str) or not re.fullmatch(r"R[0-9]+", latest):
@@ -89,7 +96,7 @@ def run(args: list[str], *, input_bytes: bytes | None = None,
 
 def psql(db_container: str, sql: str) -> str:
     return run(["docker","exec","-i",db_container,"psql","-X","-v",
-                "ON_ERROR_STOP=1","-U","postgres","-d","life_mcp_db","-At"],
+                "ON_ERROR_STOP=1","-U","postgres","-d",database_name(),"-At"],
                input_bytes=sql.encode(),timeout=300).decode().strip()
 
 
@@ -114,6 +121,12 @@ def update_candidate(db: str, drive_id: str, drive_version: str,
 
 
 def candidates(db: str) -> list[dict]:
+    # A crashed process may leave an intermediate state. Recover it only
+    # after the lease expires, under this worker's single-instance OS lock.
+    psql(db, "UPDATE life.recovery_ingest_candidates SET status='RETRY', "
+         "last_error_code='INTERRUPTED_PROCESS',last_observed_at=now() "
+         "WHERE status IN ('VERIFYING','VERIFIED','INGESTING') "
+         "AND last_observed_at < now()-interval '2 hours';")
     sql = ("SELECT coalesce(json_agg(x),'[]'::json)::text FROM ("
            "SELECT drive_file_id,drive_version,file_name,version_number,file_size "
            "FROM life.recovery_ingest_candidates "
@@ -163,18 +176,28 @@ def process(db: str, manifest: dict, rec: dict, *, stage: Path) -> str:
         policy_uri=POLICY_URI,version=release)
     update_candidate(db,rec["drive_file_id"],rec["drive_version"],"VERIFIED")
     # Permanent dump is retained before writes, even if subsequent SQL fails.
-    backup = "/root/life-mcp-backups/auto_pre_"+release+"_"+digest[:16]+".dump"
-    with open(backup,"xb") as fd:
-        fd.write(run(["docker","exec",db,"pg_dump","-U","postgres","-d",
-                      "life_mcp_db","-Fc"],timeout=300))
-    os.chmod(backup,0o600)
+    backup = "/root/life-mcp-backups/auto_pre_"+database_name()+"_"+release+"_"+digest[:16]+".dump"
+    # Replaying a failed candidate must reuse a previously verified backup,
+    # never replace it with a post-import database snapshot.
+    if not os.path.exists(backup):
+        fresh=backup+".partial"
+        if os.path.exists(fresh):
+            os.unlink(fresh)  # crashed prior attempt, protected by process lock
+        with open(fresh,"xb") as fd:
+            fd.write(run(["docker","exec",db,"pg_dump","-U","postgres","-d",
+                          database_name(),"-Fc"],timeout=300))
+        os.chmod(fresh,0o600)
+        with open(fresh,"rb") as fd:
+            subprocess.run(["docker","exec","-i",db,"pg_restore","-l"],
+                           stdin=fd,stdout=subprocess.DEVNULL,check=True,timeout=60)
+        os.rename(fresh,backup)
     with open(backup,"rb") as fd:
         subprocess.run(["docker","exec","-i",db,"pg_restore","-l"],
                        stdin=fd,stdout=subprocess.DEVNULL,check=True,timeout=60)
     update_candidate(db,rec["drive_file_id"],rec["drive_version"],"INGESTING")
     with sql_path.open("rb") as fd:
         result=subprocess.run(["docker","exec","-i",db,"psql","-X","-q",
-                   "-v","ON_ERROR_STOP=1","-U","postgres","-d","life_mcp_db"],
+                   "-v","ON_ERROR_STOP=1","-U","postgres","-d",database_name()],
                    stdin=fd,stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL,timeout=600,check=False)
     if result.returncode:
@@ -195,8 +218,9 @@ def process(db: str, manifest: dict, rec: dict, *, stage: Path) -> str:
 
 
 def execute() -> int:
-    db = run(["docker","ps","--filter","name=ai-hub_life-mcp-db",
-              "--format","{{.Names}}"]).decode().strip().splitlines()
+    names = run(["docker","ps","--format","{{.Names}}"]).decode().splitlines()
+    db = [name for name in names
+          if re.fullmatch(r"ai-hub_life-mcp-db[.]\d+[.][a-z0-9]+",name)]
     if len(db)!=1:
         raise RuntimeError("Exactly one LIFE PostgreSQL container required")
     dbname = db[0]
