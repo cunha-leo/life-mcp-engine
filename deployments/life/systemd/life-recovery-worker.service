@@ -1,0 +1,21 @@
+[Unit]
+Description=LIFE Recovery automatic verified importer (R candidates)
+Wants=network-online.target
+After=network-online.target docker.service
+ConditionPathExists=/opt/life-mcp-admin/src/life_mcp/recovery_worker.py
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/life-mcp-admin
+Environment=PYTHONPATH=/opt/life-mcp-admin/src
+Environment=RCLONE_CONFIG=/root/.config/rclone/rclone.conf
+ExecStart=/usr/bin/python3 -m life_mcp.recovery_worker
+TimeoutStartSec=900
+UMask=0077
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/root/life-mcp-backups /run/lock /var/log/life-mcp-recovery
+
+[Install]
+WantedBy=multi-user.target
