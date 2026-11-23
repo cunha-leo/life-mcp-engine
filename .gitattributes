@@ -1,0 +1,2 @@
+deployments/life/**/*.sh text eol=lf
+deployments/life/systemd/* text eol=lf

@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly LIFE R-package verification and ingestion
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10m
+Persistent=true
+Unit=life-recovery-worker.service
+
+[Install]
+WantedBy=timers.target
