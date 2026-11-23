@@ -158,10 +158,10 @@ def prepare_import(
         ") ON CONFLICT DO NOTHING;",
     ]
     if prior:
-        rows.append("DO $ BEGIN IF NOT EXISTS (SELECT 1 FROM life.recovery_packages "
+        rows.append("DO $life_recovery_check$ BEGIN IF NOT EXISTS (SELECT 1 FROM life.recovery_packages "
                     "WHERE recovery_id=" + predecessor + "::uuid) THEN "
                     "RAISE EXCEPTION 'Recovery predecessor not ingested: " + prior + "'; "
-                    "END IF; END $;")
+                    "END IF; END $life_recovery_check$;")
     documents: dict[str, str] = {}
     for segment in catalog["segments"]:
         path, doc_hash = segment["source_path"], segment["document_sha256"]
