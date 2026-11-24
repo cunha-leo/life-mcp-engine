@@ -134,7 +134,8 @@ def read_verified(*, source: Source, ports: ContentPorts) -> ReadEvidence:
         # Embedded/external markdown links require a separate authorized
         # image resolver: never infer their contents from alt text.
         visual_complete,visual_notes=_markdown_images(source,text,ports)
-        text=text+"\n"+"\n".join(visual_notes)
+        if visual_notes:
+            text=text+"\n"+"\n".join(visual_notes)
     elif (name.endswith(".docx") and
           document.mime_type=="application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         text=extract_docx(raw)
