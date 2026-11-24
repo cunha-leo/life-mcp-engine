@@ -60,7 +60,8 @@ def test_exclusive_folder_checkpoint_and_readback():
     assert p.create_or_verify_folder(EXEC,grant())==folder
     ref=p.create_checkpoint(folder,"PROGRESSO_E1_1.md",b"verified bytes")
     assert p.read_checkpoint(folder,ref)==b"verified bytes"
-    with pytest.raises(ValueError,match="already exists"):
+    assert p.create_checkpoint(folder,"PROGRESSO_E1_1.md",b"verified bytes")==ref
+    with pytest.raises(ValueError,match="content conflict"):
         p.create_checkpoint(folder,"PROGRESSO_E1_1.md",b"different bytes")
 
 
@@ -116,3 +117,23 @@ def test_invalid_checkpoint_name_is_rejected(name):
     folder=p.create_or_verify_folder(EXEC,grant())
     with pytest.raises(ValueError):
         p.create_checkpoint(folder,name,b"hello")
+
+
+def test_orphan_readback_recovery_refuses_foreign_binding():
+    api=MemoryDrive()
+    p=progress(api)
+    folder=p.create_or_verify_folder(EXEC,grant())
+    ref=p.create_checkpoint(folder,"PROGRESSO_E2_1.md",b"verified")
+    api.items[ref]["appProperties"]["life_execution_id"]="other"
+    with pytest.raises(PermissionError,match="binding"):
+        p.create_checkpoint(folder,"PROGRESSO_E2_1.md",b"verified")
+
+
+def test_duplicate_orphan_names_are_rejected():
+    api=MemoryDrive()
+    p=progress(api)
+    folder=p.create_or_verify_folder(EXEC,grant())
+    p.create_checkpoint(folder,"PROGRESSO_E2_1.md",b"verified")
+    api.create_text_file(folder,"PROGRESSO_E2_1.md",b"verified",p._properties())
+    with pytest.raises(ValueError,match="Ambiguous"):
+        p.create_checkpoint(folder,"PROGRESSO_E2_1.md",b"verified")
