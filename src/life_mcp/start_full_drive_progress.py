@@ -95,8 +95,20 @@ class DriveProgress:
             raise ValueError("Invalid immutable checkpoint name")
         if not isinstance(content,bytes) or not 0<len(content)<=MAX_CHECKPOINT_BYTES:
             raise ValueError("Invalid checkpoint byte length")
-        if self.api.find_child_by_name(folder,name):
-            raise ValueError("Immutable checkpoint name already exists")
+        existing=self.api.find_child_by_name(folder,name)
+        if existing:
+            # Recover only our own byte-identical orphan after a DB write error.
+            # Never replace a checkpoint or accept an unknown previous author.
+            if len(existing) != 1:
+                raise ValueError("Ambiguous immutable checkpoint name")
+            ident=existing[0].get("id")
+            if not isinstance(ident,str) or len(ident)<8:
+                raise ValueError("Existing checkpoint ID is invalid")
+            self._validate(self.api.get_metadata(ident),file_id=ident,
+                           parent=folder,folder=False,name=name)
+            if self.read_checkpoint(folder,ident) != content:
+                raise ValueError("Immutable checkpoint content conflict")
+            return ident
         created=self.api.create_text_file(folder,name,content,self._properties())
         ident=created.get("id")
         if not isinstance(ident,str) or len(ident)<8:
