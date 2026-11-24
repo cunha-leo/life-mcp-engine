@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
 import re
 from typing import Protocol
 from zipfile import ZipFile, BadZipFile
@@ -18,7 +20,9 @@ from .workspace_document_worker import extract_docx, extract_markdown, InvalidDo
 
 MAX_RAW_BYTES = 50 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
-MARKDOWN_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+MARKDOWN_IMAGE = re.compile(r"!\[[^\]]*\]\(([^)]*)\)")
+HTML_IMAGE = re.compile(r"""<img\b[^>]*\bsrc\s*=\s*["\']([^"\']+)["\'][^>]*>""", re.IGNORECASE)
+MAX_PDF_PAGES = 1500
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,7 @@ class ContentPorts(Protocol):
     def download(self, source: Source) -> Downloaded: ...
     def summarize_complete_text(self, source: Source, content: str) -> str: ...
     def inspect_image(self, source: Source, image_name: str, data: bytes) -> str | None: ...
+    def resolve_image(self, source: Source, relative_path: str) -> bytes | None: ...
 
 
 def _docx_images(raw: bytes) -> tuple[tuple[str,bytes], ...]:
@@ -48,6 +53,66 @@ def _docx_images(raw: bytes) -> tuple[tuple[str,bytes], ...]:
             return tuple((i.filename,z.read(i)) for i in image_infos)
     except (BadZipFile,RuntimeError) as exc:
         raise InvalidDocument("Invalid DOCX media package") from exc
+
+
+
+def _markdown_images(source: Source, text: str, ports: ContentPorts) -> bool:
+    refs = MARKDOWN_IMAGE.findall(text) + HTML_IMAGE.findall(text)
+    for original in refs:
+        path = original.strip().split(" ",1)[0].strip("<>").strip()
+        u = urlsplit(path)
+        target = unquote(u.path)
+        if not target or u.scheme or u.netloc or u.query or u.fragment:
+            return False
+        segments=PurePosixPath(target.replace("\\", "/")).parts
+        if target.startswith("/") or ".." in segments:
+            return False
+        resolver=getattr(ports,"resolve_image",None)
+        if resolver is None:
+            return False
+        raw=resolver(source,target)
+        if not isinstance(raw,bytes) or not 0<len(raw)<=MAX_IMAGE_BYTES:
+            return False
+        observation=ports.inspect_image(source,target,raw)
+        if not isinstance(observation,str) or not observation.strip():
+            return False
+    return True
+
+
+def _pdf_text_and_visual(source: Source, raw: bytes,
+                         ports: ContentPorts) -> tuple[str,bool]:
+    try:
+        import pymupdf
+    except ImportError as exc:
+        raise InvalidDocument("PDF reader dependency unavailable") from exc
+    try:
+        doc=pymupdf.open(stream=raw,filetype="pdf")
+        if doc.needs_pass or doc.page_count < 1 or doc.page_count > MAX_PDF_PAGES:
+            raise InvalidDocument("PDF inaccessible or outside page limit")
+        text_pages=[]
+        visual_complete=True
+        for n,page in enumerate(doc):
+            body=page.get_text("text")
+            # Always inspect rendered page for diagrams, tables and screenshots.
+            # Text extraction alone cannot prove visual completeness.
+            pix=page.get_pixmap(matrix=pymupdf.Matrix(1.25,1.25),alpha=False)
+            if pix.width*pix.height > 12_000_000:
+                raise InvalidDocument("PDF page exceeds render limit")
+            image=pix.tobytes("png")
+            if len(image)>MAX_IMAGE_BYTES:
+                raise InvalidDocument("PDF page image exceeds limit")
+            observation=ports.inspect_image(source,f"pdf/page-{n+1}.png",image)
+            if not isinstance(observation,str) or not observation.strip():
+                visual_complete=False
+            text_pages.append(f"[page {n+1}]\\n{body}")
+        return "\\n\\n".join(text_pages),visual_complete
+    except InvalidDocument:
+        raise
+    except Exception as exc:
+        raise InvalidDocument("PDF extraction or page rendering failed") from exc
+    finally:
+        if "doc" in locals():
+            doc.close()
 
 
 def read_verified(*, source: Source, ports: ContentPorts) -> ReadEvidence:
@@ -66,7 +131,7 @@ def read_verified(*, source: Source, ports: ContentPorts) -> ReadEvidence:
         text=extract_markdown(raw)
         # Embedded/external markdown links require a separate authorized
         # image resolver: never infer their contents from alt text.
-        visual_complete=not bool(MARKDOWN_IMAGE.search(text))
+        visual_complete=_markdown_images(source,text,ports)
     elif (name.endswith(".docx") and
           document.mime_type=="application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         text=extract_docx(raw)
@@ -75,6 +140,8 @@ def read_verified(*, source: Source, ports: ContentPorts) -> ReadEvidence:
             observation=ports.inspect_image(source,image_name,image_bytes)
             if not observation or not observation.strip():
                 visual_complete=False
+    elif name.endswith(".pdf") and document.mime_type=="application/pdf":
+        text,visual_complete=_pdf_text_and_visual(source,raw,ports)
     else:
         raise InvalidDocument("Unsupported Start-Full source format")
     summary=ports.summarize_complete_text(source,text)
