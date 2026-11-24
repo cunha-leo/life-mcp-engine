@@ -113,3 +113,53 @@ def test_missing_summary_is_not_verified():
     p.summarize_complete_text=lambda src,text:""
     with pytest.raises(ValueError,match="synthesis"):
         read_verified(source=source(raw),ports=p)
+
+
+def test_markdown_relative_image_requires_authorized_resolution_and_vision():
+    raw=b"# Guide\n![screen](images/step.png)\n<img src=\"images/callout.png\">"
+    p=ContentFake(raw)
+    p.resolve_image=lambda src,path:b"image-binary"
+    result=read_verified(source=source(raw),ports=p)
+    assert result.visual_complete
+    assert [x[0] for x in p.inspections]==["images/step.png","images/callout.png"]
+    assert "Inspected embedded image" in p.summaries[0]
+
+
+@pytest.mark.parametrize("image",[
+    "../private.png", "https://example.org/figure.png", "/absolute.png",
+    "images/%2e%2e/private.png"
+])
+def test_markdown_rejects_unsafe_image_paths(image):
+    raw=f"![screen]({image})".encode()
+    p=ContentFake(raw)
+    p.resolve_image=lambda src,path:b"fake"
+    result=read_verified(source=source(raw),ports=p)
+    assert not result.visual_complete
+    assert not p.inspections
+
+
+def test_pdf_extraction_inspects_every_rendered_page():
+    pymupdf=pytest.importorskip("pymupdf")
+    doc=pymupdf.open()
+    for index in range(2):
+        page=doc.new_page()
+        page.insert_text((72,72),f"PDF content page {index+1}")
+    raw=doc.tobytes()
+    doc.close()
+    p=ContentFake(raw,"report.pdf","application/pdf")
+    result=read_verified(source=source(raw),ports=p)
+    assert result.complete and result.visual_complete
+    assert len(p.inspections)==2
+    assert all(name.startswith("pdf/page-") for name,_ in p.inspections)
+    assert "PDF content page 2" in p.summaries[0]
+
+
+def test_pdf_page_with_uninspected_visuals_is_partial():
+    pymupdf=pytest.importorskip("pymupdf")
+    doc=pymupdf.open()
+    doc.new_page()
+    raw=doc.tobytes()
+    doc.close()
+    p=ContentFake(raw,"report.pdf","application/pdf",observed=False)
+    result=read_verified(source=source(raw),ports=p)
+    assert result.complete and not result.visual_complete
