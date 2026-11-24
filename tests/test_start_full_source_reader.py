@@ -67,9 +67,9 @@ def test_source_revision_mismatch_blocks_read():
         read_verified(source=src,ports=p)
 
 
-def test_unsupported_pdf_blocks_before_declaring_complete():
+def test_invalid_pdf_blocks_before_declaring_complete():
     raw=b"something"
-    with pytest.raises(InvalidDocument,match="Unsupported"):
+    with pytest.raises(InvalidDocument,match="PDF"):
         read_verified(source=source(raw),
                       ports=ContentFake(raw,"report.pdf","application/pdf"))
 
