@@ -56,27 +56,29 @@ def _docx_images(raw: bytes) -> tuple[tuple[str,bytes], ...]:
 
 
 
-def _markdown_images(source: Source, text: str, ports: ContentPorts) -> bool:
+def _markdown_images(source: Source, text: str, ports: ContentPorts) -> tuple[bool,tuple[str,...]]:
     refs = MARKDOWN_IMAGE.findall(text) + HTML_IMAGE.findall(text)
+    notes=[]
     for original in refs:
         path = original.strip().split(" ",1)[0].strip("<>").strip()
         u = urlsplit(path)
         target = unquote(u.path)
         if not target or u.scheme or u.netloc or u.query or u.fragment:
-            return False
+            return False,()
         segments=PurePosixPath(target.replace("\\", "/")).parts
         if target.startswith("/") or ".." in segments:
-            return False
+            return False,()
         resolver=getattr(ports,"resolve_image",None)
         if resolver is None:
-            return False
+            return False,()
         raw=resolver(source,target)
         if not isinstance(raw,bytes) or not 0<len(raw)<=MAX_IMAGE_BYTES:
-            return False
+            return False,()
         observation=ports.inspect_image(source,target,raw)
         if not isinstance(observation,str) or not observation.strip():
-            return False
-    return True
+            return False,()
+        notes.append(f'[image {target}] {observation}')
+    return True,tuple(notes)
 
 
 def _pdf_text_and_visual(source: Source, raw: bytes,
@@ -104,7 +106,7 @@ def _pdf_text_and_visual(source: Source, raw: bytes,
             observation=ports.inspect_image(source,f"pdf/page-{n+1}.png",image)
             if not isinstance(observation,str) or not observation.strip():
                 visual_complete=False
-            text_pages.append(f"[page {n+1}]\\n{body}")
+            text_pages.append(f"[page {n+1}]\n{body}\n[visual inspection] {observation or 'NOT INSPECTED'}")
         return "\\n\\n".join(text_pages),visual_complete
     except InvalidDocument:
         raise
@@ -131,15 +133,20 @@ def read_verified(*, source: Source, ports: ContentPorts) -> ReadEvidence:
         text=extract_markdown(raw)
         # Embedded/external markdown links require a separate authorized
         # image resolver: never infer their contents from alt text.
-        visual_complete=_markdown_images(source,text,ports)
+        visual_complete,visual_notes=_markdown_images(source,text,ports)
+        text=text+"\n"+"\n".join(visual_notes)
     elif (name.endswith(".docx") and
           document.mime_type=="application/vnd.openxmlformats-officedocument.wordprocessingml.document"):
         text=extract_docx(raw)
         images=_docx_images(raw)
+        visual_notes=[]
         for image_name,image_bytes in images:
             observation=ports.inspect_image(source,image_name,image_bytes)
             if not observation or not observation.strip():
                 visual_complete=False
+            else:
+                visual_notes.append(f"[embedded image {image_name}] {observation}")
+        text=text+"\n"+"\n".join(visual_notes)
     elif name.endswith(".pdf") and document.mime_type=="application/pdf":
         text,visual_complete=_pdf_text_and_visual(source,raw,ports)
     else:
