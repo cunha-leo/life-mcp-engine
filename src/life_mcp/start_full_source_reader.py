@@ -148,6 +148,12 @@ def read_verified(*, source: Source, ports: ContentPorts) -> ReadEvidence:
             else:
                 visual_notes.append(f"[embedded image {image_name}] {observation}")
         text=text+"\n"+"\n".join(visual_notes)
+    elif ((name.endswith(".png") and document.mime_type=="image/png") or
+          (name.endswith((".jpg",".jpeg")) and document.mime_type=="image/jpeg") or
+          (name.endswith(".webp") and document.mime_type=="image/webp")):
+        observation=ports.inspect_image(source,document.name,raw)
+        visual_complete=isinstance(observation,str) and bool(observation.strip())
+        text=f"[standalone image {document.name}] {observation or 'NOT INSPECTED'}"
     elif name.endswith(".pdf") and document.mime_type=="application/pdf":
         text,visual_complete=_pdf_text_and_visual(source,raw,ports)
     else:
