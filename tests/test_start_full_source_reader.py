@@ -163,3 +163,18 @@ def test_pdf_page_with_uninspected_visuals_is_partial():
     p=ContentFake(raw,"report.pdf","application/pdf",observed=False)
     result=read_verified(source=source(raw),ports=p)
     assert result.complete and not result.visual_complete
+
+
+@pytest.mark.parametrize("suffix,mime",[
+    (".png","image/png"),(".jpeg","image/jpeg"),(".webp","image/webp")
+])
+def test_standalone_image_needs_actual_inspection(suffix,mime):
+    raw=b"image-content-bytes"
+    p=ContentFake(raw,"figure"+suffix,mime)
+    result=read_verified(source=source(raw),ports=p)
+    assert result.complete and result.visual_complete
+    assert p.inspections==[("figure"+suffix,len(raw))]
+    assert "Inspected embedded image" in p.summaries[0]
+    p=ContentFake(raw,"figure"+suffix,mime,observed=False)
+    result=read_verified(source=source(raw),ports=p)
+    assert result.complete and not result.visual_complete
