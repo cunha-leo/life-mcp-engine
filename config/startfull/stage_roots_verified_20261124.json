@@ -4,29 +4,121 @@
   "status": "PARTIAL_VERIFIED_ROOTS_NOT_EXECUTION_MANIFEST",
   "created_at": "2026-11-24",
   "verification": "rclone lsf --dirs-only --format ip + canonical REGISTRY.json",
-  "warning": "Drive folder IDs are source inventory entrypoints, NOT proof of content reading, complete semantic scope, or E1-E12 execution. Exclude archives only when the protocol expressly permits.",
+  "warning": "Drive folder IDs are source inventory entrypoints, NOT proof of content reading, complete semantic scope, or E1-E12 execution. Exclude archives only when the protocol expressly permits. Root paths outside 00-Core are NOT authorized by core.registry; never synthesize a grant from this map.",
   "roots": [
-    {"stage":1,"path":"LIFE/00-Core/Manifesto","folder_id":"1M0xJFjwgb2yWETQprcSzh4ISuc80kjpD","workspace_key":"core.registry"},
-    {"stage":2,"path":"LIFE/00-Core/Starts","folder_id":"1J6cq1-2lXIHG2Xu6FnrAh_xDoZZgRyAU","workspace_key":"core.registry"},
-    {"stage":2,"path":"LIFE/00-Core/Start-Full","folder_id":"1ZQi29vewg5TLDgSDl_2DKQcfnmFBkjRP","workspace_key":"core.registry"},
-    {"stage":3,"path":"LIFE/02-Professional/Career","folder_id":"11xU8aDG-xbrnookGsm959jTN0c2HQU9k","workspace_key":"core.registry"},
-    {"stage":4,"path":"LIFE/01-Personal/Mobility","folder_id":"1fCcnX3E3Gu2lRJIGB8Ql26ZQ09uogpCQ","workspace_key":"core.registry"},
-    {"stage":4,"path":"LIFE/03-Knowledge/Abstracted","folder_id":"1oNPmei7oGZcDYR7JL53UPb_Xz2zHLUKF","workspace_key":"core.registry","note":"Registry reports empty_skeleton; investigate source mapping before allowing E4 completed"},
-    {"stage":5,"path":"LIFE/04-Ventures/UpexFlow/Hub/01-Comercial","folder_id":"1n1BNkliI0mh9eiFkBYHJwkT1RdyhPMyD","workspace_key":"core.registry"},
-    {"stage":6,"path":"LIFE/04-Ventures/UpexFlow/Hub/02-Construcao-do-Site","folder_id":"1LmaJPfUU_dkT5fZuL0ZbMdam-iJ--t-c","workspace_key":"core.registry"},
-    {"stage":7,"path":"LIFE/04-Ventures/UpexFlow/Hub/03-Projetos","folder_id":"1v_RGysoX0XMUysxbi9eu7VlVRnBaz1rM","workspace_key":"core.registry"},
-    {"stage":8,"path":"LIFE/03-Knowledge/Exploration/Automation/03-Comunidade Pixel","folder_id":"1HiaZCBvzmvCf4T8hFoJLGVxO77Dc_0xI","workspace_key":"core.registry"},
-    {"stage":9,"path":"LIFE/03-Knowledge/Exploration/Automation/01-MDA-Luciana Papini","folder_id":"1C_p8ODR01f54Sh_3CByciWXPK9ylRZIi","workspace_key":"core.registry"},
-    {"stage":10,"path":"LIFE/03-Knowledge/Exploration/Automation/02-AutomatikLabs-Rafael Melgaço","folder_id":"1MoBu2f5jpVbbh2ZDtFXBHRQrkY3e4Fa1","workspace_key":"core.registry"},
-    {"stage":11,"path":"LIFE/03-Knowledge/Exploration/Automation/04-Biblioteca","folder_id":"1UvNqI4_ZKw19AImLiLUM6tn_tCEYZMsk","workspace_key":"core.registry"},
-    {"stage":12,"path":"LIFE/00-Core/Registry","folder_id":"1RDnn3bkLypfhzwDUI8ieqVQ927WdQouY","workspace_key":"core.registry"},
-    {"stage":12,"path":"LIFE/00-Core/MemoryIA/Recovery","folder_id":"1KlNj8yn8l3nymlkivxAnhqshBZQJi0-N","workspace_key":"core.registry"}
+    {
+      "stage": 1,
+      "path": "LIFE/00-Core/Manifesto",
+      "folder_id": "1M0xJFjwgb2yWETQprcSzh4ISuc80kjpD",
+      "workspace_key": "core.registry",
+      "authorization_status": "NAVIGATION_ONLY_NEEDS_TRUSTED_GRANT"
+    },
+    {
+      "stage": 2,
+      "path": "LIFE/00-Core/Starts",
+      "folder_id": "1J6cq1-2lXIHG2Xu6FnrAh_xDoZZgRyAU",
+      "workspace_key": "core.registry",
+      "authorization_status": "NAVIGATION_ONLY_NEEDS_TRUSTED_GRANT"
+    },
+    {
+      "stage": 2,
+      "path": "LIFE/00-Core/Start-Full",
+      "folder_id": "1ZQi29vewg5TLDgSDl_2DKQcfnmFBkjRP",
+      "workspace_key": "core.registry",
+      "authorization_status": "NAVIGATION_ONLY_NEEDS_TRUSTED_GRANT"
+    },
+    {
+      "stage": 3,
+      "path": "LIFE/02-Professional/Career",
+      "folder_id": "11xU8aDG-xbrnookGsm959jTN0c2HQU9k",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 4,
+      "path": "LIFE/01-Personal/Mobility",
+      "folder_id": "1fCcnX3E3Gu2lRJIGB8Ql26ZQ09uogpCQ",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 4,
+      "path": "LIFE/03-Knowledge/Abstracted",
+      "folder_id": "1oNPmei7oGZcDYR7JL53UPb_Xz2zHLUKF",
+      "workspace_key": null,
+      "note": "Registry reports empty_skeleton; investigate source mapping before allowing E4 completed",
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 5,
+      "path": "LIFE/04-Ventures/UpexFlow/Hub/01-Comercial",
+      "folder_id": "1n1BNkliI0mh9eiFkBYHJwkT1RdyhPMyD",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 6,
+      "path": "LIFE/04-Ventures/UpexFlow/Hub/02-Construcao-do-Site",
+      "folder_id": "1LmaJPfUU_dkT5fZuL0ZbMdam-iJ--t-c",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 7,
+      "path": "LIFE/04-Ventures/UpexFlow/Hub/03-Projetos",
+      "folder_id": "1v_RGysoX0XMUysxbi9eu7VlVRnBaz1rM",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 8,
+      "path": "LIFE/03-Knowledge/Exploration/Automation/03-Comunidade Pixel",
+      "folder_id": "1HiaZCBvzmvCf4T8hFoJLGVxO77Dc_0xI",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 9,
+      "path": "LIFE/03-Knowledge/Exploration/Automation/01-MDA-Luciana Papini",
+      "folder_id": "1C_p8ODR01f54Sh_3CByciWXPK9ylRZIi",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 10,
+      "path": "LIFE/03-Knowledge/Exploration/Automation/02-AutomatikLabs-Rafael Melgaço",
+      "folder_id": "1MoBu2f5jpVbbh2ZDtFXBHRQrkY3e4Fa1",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 11,
+      "path": "LIFE/03-Knowledge/Exploration/Automation/04-Biblioteca",
+      "folder_id": "1UvNqI4_ZKw19AImLiLUM6tn_tCEYZMsk",
+      "workspace_key": null,
+      "authorization_status": "UNRESOLVED_NO_GRANT"
+    },
+    {
+      "stage": 12,
+      "path": "LIFE/00-Core/Registry",
+      "folder_id": "1RDnn3bkLypfhzwDUI8ieqVQ927WdQouY",
+      "workspace_key": "core.registry",
+      "authorization_status": "NAVIGATION_ONLY_NEEDS_TRUSTED_GRANT"
+    },
+    {
+      "stage": 12,
+      "path": "LIFE/00-Core/MemoryIA/Recovery",
+      "folder_id": "1KlNj8yn8l3nymlkivxAnhqshBZQJi0-N",
+      "workspace_key": "core.registry",
+      "authorization_status": "NAVIGATION_ONLY_NEEDS_TRUSTED_GRANT"
+    }
   ],
   "unresolved": [
     "E1 specific AGENTS and chapters 1-2 must be selected from exact canonical files",
     "E4 Abstracted is empty according to Registry; reconcile without fabricating content",
     "E12 AI-Tooling, GitHub, n8n, PostgreSQL, VPS require independent non-Drive provenance and receipts",
     "Drive native Google documents and PDFs with visual content require complete export and visual processing",
-    "This map is NOT authorized workspace grants. The trusted host must supply those independently"
+    "This map is NOT authorized workspace grants. The trusted host must supply those independently",
+    "DO NOT treat core.registry read grant as permission to process Career, Mobility, UpexFlow or Automation content."
   ]
 }
