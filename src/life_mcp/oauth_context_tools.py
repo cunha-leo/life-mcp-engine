@@ -106,6 +106,37 @@ def workspace_context(token, *, workspace_key: str,
     }
 
 
+
+def find_context(token, *, query: str, limit: int = 5) -> dict:
+    """Search across ONLY OAuth-granted workspaces, including approved descendants."""
+    subject, client = trusted_identity(token)
+    if not isinstance(query, str) or len(query.strip()) < 2 or len(query) > 200:
+        raise ValueError("Search query outside approved bounds")
+    if not isinstance(limit, int) or not 1 <= limit <= 10:
+        raise ValueError("Search result count outside approved bounds")
+    with connect_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT workspace_key,canonical_path,source_name,drive_file_id,"
+                "drive_version,ordinal,excerpt,source_sha256 "
+                "FROM life.oauth_find_context(%s,%s,%s,%s)",
+                (subject,client,query,limit))
+            rows=cur.fetchall()
+    return {
+        "contract":"life.context.search.v1",
+        "scope":"EXPLICIT_AND_INHERITED_AUTHORIZED_WORKSPACES_ONLY",
+        "actor_fingerprint":sha256(subject.encode()).hexdigest()[:16],
+        "query":query,
+        "matches":[{
+            "workspace_key":r[0],"canonical_path":r[1],
+            "source_name":r[2],"drive_file_id":r[3],
+            "drive_version":r[4],"ordinal":r[5],
+            "excerpt":r[6],"source_sha256":r[7]
+        } for r in rows],
+        "write_performed":False,
+    }
+
+
 def start_full_progress(token, *, workspace_key: str, execution_id: str) -> dict:
     subject,client=trusted_identity(token)
     if not workspace_key or not execution_id or len(execution_id)>256:
