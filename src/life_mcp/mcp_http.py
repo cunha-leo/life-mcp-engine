@@ -123,7 +123,7 @@ def build_server():
         """Truthful implemented capabilities; no document reads or writes."""
         return {"diagnostic_tools": ["life_health", "life_capabilities"],
                 "authenticated_context_tools": ["life_login","life_areas",
-                    "life_continue","life_start_full_state"] if oauth_enabled else [],
+                    "life_continue","life_find_context","life_start_full_state"] if oauth_enabled else [],
                 "project_context": oauth_enabled,
                 "bootstrap": False,
                 "document_writes": False,
@@ -151,7 +151,7 @@ def build_server():
     if oauth_enabled:
         from mcp.server.auth.middleware.auth_context import get_access_token
         from .oauth_context_tools import (
-            provisioned_workspaces, workspace_context, start_full_progress
+            provisioned_workspaces, workspace_context, start_full_progress, find_context
         )
 
         @mcp.tool()
@@ -171,6 +171,11 @@ def build_server():
             return workspace_context(get_access_token(),
                                      workspace_key=workspace_key,
                                      query=query, limit=limit)
+
+        @mcp.tool()
+        def life_find_context(query: str, limit: int = 5) -> dict:
+            """Search verified text across OAuth-authorized LIFE workspaces and return canonical Drive IDs."""
+            return find_context(get_access_token(), query=query, limit=limit)
 
         @mcp.tool()
         def life_start_full_state(workspace_key: str,
